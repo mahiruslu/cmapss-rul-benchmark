@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Data & experiment outputs (never commit)
+data/raw/*
+data/processed/
+!data/raw/.gitkeep
+mlruns/
+mlartifacts/
+outputs/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+optuna*.db
+*.sqlite
