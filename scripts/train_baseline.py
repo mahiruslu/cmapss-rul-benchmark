@@ -50,7 +50,6 @@ def main() -> None:
         rul_early=dcfg["rul_early"],
         include_settings=dcfg["include_settings"],
         condition_norm=dcfg["condition_norm"],
-        clip_test_target=dcfg["clip_test_target"],
     )
 
     set_seed(args.seed)
@@ -78,7 +77,7 @@ def main() -> None:
 
         pred = predict(model, data.X_test, device)
         test = evaluate(data.y_test, pred)
-        test_raw = evaluate(data.y_test_unclipped, pred)
+        test_clip = evaluate(data.y_test_clipped, pred)
         cost = {
             "params": count_parameters(model),
             "train_time_s": res.train_time_s,
@@ -87,16 +86,16 @@ def main() -> None:
             "best_val_rmse": res.best_val_rmse,
         }
         mlflow.log_metrics({f"test_{k}": v for k, v in test.items()})
-        mlflow.log_metrics({f"test_unclipped_{k}": v for k, v in test_raw.items()})
+        mlflow.log_metrics({f"test_clipped_{k}": v for k, v in test_clip.items()})
         mlflow.log_metrics(cost)
 
     print(f"\n{args.model} {args.subset} seed={args.seed} device={device}")
     print(f"  best epoch {res.best_epoch}/{res.epochs_run}, val RMSE {res.best_val_rmse:.2f}")
+    print("  test (official RUL):  " + "  ".join(f"{k}={v:.3f}" for k, v in test.items()))
     print(
-        "  test (clipped@{}): ".format(dcfg["rul_early"])
-        + "  ".join(f"{k}={v:.3f}" for k, v in test.items())
+        "  test (clipped@{}):   ".format(dcfg["rul_early"])
+        + "  ".join(f"{k}={v:.3f}" for k, v in test_clip.items())
     )
-    print("  test (unclipped):  " + "  ".join(f"{k}={v:.3f}" for k, v in test_raw.items()))
     print(
         f"  params={cost['params']:,}  train={cost['train_time_s']:.1f}s  "
         f"latency={cost['latency_ms_cpu_b1']:.3f} ms (CPU, batch=1)"

@@ -43,6 +43,15 @@ Package under `src/rulbench/`: `data` (loading + shared preprocessing pipeline, 
 
 Read `docs/decisions.md` before touching data, splits, metrics or evaluation. It holds the fixed protocol from the approved thesis proposal, known problems in it (statistical testing, FD002/FD004 normalization, window length vs. short test engines), and the next-step work plan.
 
+## Thesis notes
+
+`docs/tez-notlari.md` (Turkish) is the single place where every thesis-relevant finding is collected
+for writing the thesis: numbers, which thesis chapter they belong to, how to reproduce them, and
+whether they are final (**kesin**) or preliminary (**ön sonuç**). Whenever a run, check or decision
+produces something the thesis text will need (a result, an ablation, a deviation from the proposal,
+a literature-comparison caveat), add it there in the same change. Keep `docs/decisions.md` for the
+technical record in English.
+
 ## Git
 
 Never add AI attribution anywhere: no `Co-Authored-By: Claude` (or any AI) trailers, no "Generated with Claude Code" lines, no session links in commit messages, PR descriptions, or files.

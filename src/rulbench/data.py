@@ -187,10 +187,8 @@ class PreparedData:
     y_val: np.ndarray
     u_val: np.ndarray
     X_test: np.ndarray
-    y_test: (
-        np.ndarray
-    )  # primary target: true RUL at last cycle, clipped at rul_early if clip_test_target
-    y_test_unclipped: np.ndarray  # official RUL file values, always reported as secondary
+    y_test: np.ndarray  # PRIMARY: official true RUL at the last cycle (RUL file, unclipped)
+    y_test_clipped: np.ndarray  # secondary: min(y_test, rul_early), for literature comparison
     u_test: np.ndarray
     test_padded: np.ndarray
     normalizer: ConditionNormalizer
@@ -204,7 +202,6 @@ def prepare(
     rul_early: float = 125.0,
     include_settings: bool = True,
     condition_norm: bool = True,
-    clip_test_target: bool = True,
     seed: int = 0,
 ) -> PreparedData:
     """Full shared pipeline for one subset and one fixed train/val unit split."""
@@ -219,7 +216,7 @@ def prepare(
     train_all = add_train_rul(raw.train, rul_early)
     tr = train_all[train_all["unit"].isin(train_units)]
     va = train_all[train_all["unit"].isin(val_units)]
-    te = add_test_rul(raw.test, raw.test_rul, rul_early if clip_test_target else None)
+    te = add_test_rul(raw.test, raw.test_rul, None)
 
     sensor_norm = ConditionNormalizer(n_cond, SENSORS, seed=seed).fit(tr)
     tr, va, te = (sensor_norm.transform(d) for d in (tr, va, te))
@@ -230,7 +227,7 @@ def prepare(
     X_tr, y_tr, u_tr = make_windows(tr, features, window)
     X_va, y_va, u_va = make_windows(va, features, window)
     X_te, y_te, u_te, pad = last_windows(te, features, window)
-    y_te_raw = raw.test_rul.astype(np.float32)
+    y_te_clip = np.minimum(y_te, rul_early).astype(np.float32)
     return PreparedData(
         raw.name,
         features,
@@ -242,7 +239,7 @@ def prepare(
         u_va,
         X_te,
         y_te,
-        y_te_raw,
+        y_te_clip,
         u_te,
         pad,
         sensor_norm,

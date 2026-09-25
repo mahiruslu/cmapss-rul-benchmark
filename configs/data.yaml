@@ -4,7 +4,7 @@ window: 30              # sensitivity: [20, 30, 40, 50]
 rul_early: 125          # sensitivity: [100, 125, 130]
 include_settings: true  # 3 operational settings + 14 sensors = 17 features
 condition_norm: true    # per-operating-condition Z-score (k=6 for FD002/FD004)
-clip_test_target: true  # primary: test RUL clipped at rul_early; unclipped also reported
+# Test target: always the official, unclipped RUL (primary). Clipped@rul_early is logged as secondary.
 split:
   val_fraction: 0.2     # engine-wise
   seed: 0               # fixed; saved in configs/splits/

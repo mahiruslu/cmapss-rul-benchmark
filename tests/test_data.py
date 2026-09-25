@@ -163,8 +163,8 @@ def test_prepare_end_to_end(name, k):
     d = prepare(raw, tr_u, va_u, window=30)
     assert d.X_train.shape[1:] == (30, len(SETTINGS) + len(SENSORS))
     assert set(np.unique(d.u_train)) == set(tr_u) and set(np.unique(d.u_val)) == set(va_u)
-    assert d.X_test.shape[0] == 5 and d.y_test.max() == 125  # clipped by default
-    assert d.y_test_unclipped.max() == 150
+    assert d.X_test.shape[0] == 5 and d.y_test.max() == 150  # official RUL, unclipped
+    assert d.y_test_clipped.max() == 125
     assert d.y_train.max() == 125
     assert np.isfinite(d.X_train).all() and np.isfinite(d.X_test).all()
 
@@ -187,8 +187,8 @@ def test_real_subsets(name, n_test, tmp_path):
     tr_u, va_u = get_split(name, raw.train["unit"].unique(), root=tmp_path)
     d = prepare(raw, tr_u, va_u, window=30)
     assert d.X_test.shape == (n_test, 30, 17)
-    assert np.array_equal(d.y_test_unclipped, raw.test_rul.astype(np.float32))
-    assert np.array_equal(d.y_test, np.minimum(raw.test_rul, 125).astype(np.float32))
+    assert np.array_equal(d.y_test, raw.test_rul.astype(np.float32))
+    assert np.array_equal(d.y_test_clipped, np.minimum(raw.test_rul, 125).astype(np.float32))
     assert np.isfinite(d.X_train).all()
     # training sensors are ~standardized per condition
     assert abs(d.X_train[..., 3:].mean()) < 0.2

@@ -1,0 +1,219 @@
+# Tez Notları: Bulgular, Rakamlar ve Yazım Malzemesi
+
+Bu dosya, kod geliştirilirken ortaya çıkan ve tez metnine girecek her bulgunun tek toplama yeridir.
+Her madde hangi tez bölümüne ait olduğunu, rakamı, rakamın nasıl yeniden üretileceğini ve
+durumunu (**kesin** = veriyle doğrulandı / **ön sonuç** = tek tohum, HPO yok) içerir.
+
+- Teknik gerekçeler ve kararların İngilizce kaydı: `docs/decisions.md`
+- Deney kayıtları: MLflow (`uv run mlflow ui`, deney adı `baseline`)
+- Son güncelleme: 25.09.2026
+
+---
+
+## 1. Materyal ve Yöntem bölümü için
+
+### 1.1 Veri seti (kesin)
+
+C-MAPSS, NASA PCoE veri deposundan indirildi
+(`phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip`).
+12 dosyanın SHA-256 özetleri `scripts/download_data.py` içinde sabit; indirme betiği bunları
+doğruluyor. **Kaynakçadaki `c3.ndc.nasa.gov/dashlink/...` adresi güncel değil, değiştirilmeli.**
+
+| Alt veri seti | Çalışma koşulu | Arıza modu | Eğitim motoru | Test motoru | Eğitim uzunluğu (min–max) | En kısa test motoru | Test < 30 çevrim | Test < 50 çevrim |
+|---|---|---|---|---|---|---|---|---|
+| FD001 | 1 | 1 | 100 | 100 | 128–362 | 31 | 0 | 7 |
+| FD002 | 6 | 1 | 260 | 259 | 128–378 | 21 | 6 | 24 |
+| FD003 | 1 | 2 | 100 | 100 | 145–525 | 38 | 0 | 3 |
+| FD004 | 6 | 2 | 249 | 248 | 128–543 | 19 | 11 | 20 |
+
+### 1.2 Sensör seçimi (kesin)
+
+Öneride verilen 14 sensörlük liste (1, 5, 6, 10, 16, 18, 19 elenir) **dört alt veri setinde de
+geçerli**, ama gerekçesi alt veri setine göre farklı:
+
+- FD001/FD003'te bu sensörler zaten neredeyse sabit (std < 1e-3). Tek istisna FD003'te s6 ve s10:
+  küresel ölçekte tam sabit değiller. Tüm alt veri setlerinde aynı öznitelik kümesini korumak
+  için bunlar da eleniyor.
+- FD002/FD004'te küresel ölçekte **hiçbir sensör sabit değil**, çünkü değerleri çalışma koşuluyla
+  değişiyor. Ancak her çalışma koşulunun **içinde** aynı yedi sensör neredeyse sabit. En yüksek
+  koşul içi std değerleri: s1/s5/s18/s19 = 0; s6 ≤ 0.023; s10 ≤ 0.007; s16 ≤ 0.004.
+- Tezde vurgulanabilecek nokta: literatürdeki "sabit sensör" listesi aslında tek koşullu alt veri
+  setlerinden türetilmiş. Çok koşullu setlere doğrudan uygulanması ancak koşula göre
+  normalizasyonla birlikte anlamlı hâle geliyor.
+
+Model girdisi: 14 sensör + 3 operasyonel ayar = 17 öznitelik.
+
+### 1.3 Normalizasyon (kesin, öneriden sapma)
+
+- **Koşula göre Z-skor:** üç operasyonel ayar üzerinde KMeans (k = 6) ile çalışma koşulları
+  belirleniyor. Her koşul için ortalama ve std yalnızca eğitim motorlarından hesaplanıyor.
+  FD001/FD003'te k = 1, yani bu adım düz küresel Z-skora dönüşüyor. Operasyonel ayarlar küresel
+  Z-skorla ölçekleniyor.
+- **Öneriden sapma:** öneride bu yöntem yalnızca İP-5 için "B planı" olarak geçiyordu. Sonradan
+  eklenmesi tüm deneylerin yeniden koşulması demek olacağı için standart hatta alındı. Yedi
+  mimarinin hepsine aynı şekilde uygulandığı için karşılaştırmanın adilliği bozulmuyor.
+  **Danışmana/jüriye açıklanması gerekiyor.**
+- Normalizasyon sonrası validation/test verilerinde sensör std değeri dört alt veri setinde de
+  0.83–0.95 aralığında.
+- Sızıntı kontrolü: normalizasyon istatistiklerinin yalnızca eğitim verisinden geldiği birim
+  testle doğrulanıyor (`tests/test_data.py::test_normalizer_uses_train_only`).
+
+### 1.4 Pencereleme ve kısa test motorları (kesin, öneriden sapma)
+
+- Pencere W = 30, kaydırma adımı 1. Eğitim ve validation için her motorun tüm tam pencereleri,
+  test için her motorun son penceresi kullanılıyor.
+- **Sorun:** FD002'de 6, FD004'te 11 test motoru 30 çevrimden kısa (bkz. Tablo 1.1).
+- **Çözüm:** kısa motorlar, gözlenen ilk satırları tekrarlanarak soldan dolduruluyor (edge
+  padding). Böylece W tüm alt veri setlerinde aynı kalıyor. Eğitimde dolduruma gerek yok, çünkü en
+  kısa eğitim motoru 128 çevrim.
+- Duyarlılık analizinde W = 50 seçildiğinde FD002'de 24, FD004'te 20 motor doldurulacak. Bu
+  sayıların sonuç tablosunun yanında verilmesi gerekiyor.
+
+### 1.5 RUL etiketleme ve test hedefi (kesin)
+
+- **Eğitim etiketleri:** parçalı-doğrusal, RUL_early = 125 (min(T − t, 125)).
+- **Test hedefi:** RUL_FD00x.txt dosyasındaki resmi, **kırpılmamış** gerçek RUL. Ana sonuçların
+  hepsi buna göre raporlanıyor.
+- 125'te kırpılmış test hedefiyle hesaplanan metrikler yalnızca literatürle karşılaştırma için
+  ikincil olarak tutuluyor. Literatürdeki çalışmaların önemli bir kısmı test hedefini de kırpıyor
+  ve bu, RMSE'yi özellikle FD002/FD004'te ciddi biçimde düşürüyor (bkz. 2.3). Literatür
+  karşılaştırma tablosunda her çalışmanın hangi konvansiyonu kullandığını belirten bir sütun
+  olmalı.
+
+### 1.6 Veri bölme (kesin)
+
+Bölme motor bazlı yapılıyor: eğitim motorlarının %20'si validation'a ayrılıyor, bölme tohumu 0.
+Bölmeler `configs/splits/` altında sabit ve tüm mimariler ile tüm eğitim tohumları için ortak.
+
+| Alt veri seti | Eğitim / val motoru | Eğitim penceresi | Val penceresi | Test örneği |
+|---|---|---|---|---|
+| FD001 | 80 / 20 | 13,980 | 3,751 | 100 |
+| FD002 | 208 / 52 | 36,780 | 9,439 | 259 |
+| FD003 | 80 / 20 | 17,273 | 4,547 | 100 |
+| FD004 | 199 / 50 | 43,064 | 10,964 | 248 |
+
+Pencereler rastgele değil motor bazında bölündüğü için aynı motorun pencereleri hem eğitim hem
+validation setine düşemiyor. Bu da birim testle doğrulanıyor.
+
+### 1.7 Değerlendirme metrikleri (kesin)
+
+- RMSE, MAE, R² ve PHM08 asimetrik Skor. Skorda d = tahmin − gerçek; d < 0 ise exp(−d/13) − 1,
+  d ≥ 0 ise exp(d/10) − 1. Yani geç tahmin daha ağır cezalandırılıyor (Saxena vd., 2008).
+- Skor bir toplam olduğu için test motoru sayısıyla büyüyor (100/259/100/248). Bu yüzden
+  yalnızca aynı alt veri seti içinde karşılaştırılmalı. Bunun yanında motor başına ortalama skor
+  da raporlanıyor.
+- Hesaplama maliyeti: eğitilebilir parametre sayısı, eğitim süresi ve **CPU'da, batch = 1 ile,
+  ısınma sonrası medyan çıkarım gecikmesi**. Bu ölçüm, Edge Computing iddiasını (AS2) destekliyor.
+- Early stopping ve HPO, validation setinin tüm pencereleri üzerinden RMSE kullanıyor. Test
+  değerlendirmesi ise yalnızca her motorun son penceresi üzerinden yapılıyor.
+
+### 1.8 Eğitim protokolü (kesin)
+
+Tüm mimariler için ortak: Adam optimizasyonu, MSE kaybı, en fazla 100 epoch, validation RMSE
+üzerinden patience 15 ile erken durdurma ve en iyi epoch ağırlıklarının geri yüklenmesi. L2
+düzenlileştirme, Adam'ın weight_decay parametresiyle uygulanıyor. Deneyler Apple Silicon (MPS)
+üzerinde geliştirildi; HPO için CUDA GPU planlanıyor.
+
+---
+
+## 2. Bulgular bölümü için (ön sonuçlar)
+
+> Buradaki tüm rakamlar **tek tohum (0), HPO yok, varsayılan LSTM** ile elde edildi. Nihai sonuç
+> değiller; yöntemin çalıştığını ve ablasyonun gerekçesini göstermek için tutuluyorlar.
+> Varsayılan LSTM: 2 katman × 64 gizli birim, dropout 0.2, 56,641 parametre; lr 1e-3, batch 256.
+> Yeniden üretmek için: `uv run python scripts/train_baseline.py --model lstm --subset FD001 --seed 0`
+
+### 2.1 Baseline
+
+| Alt veri seti | Koşula göre norm. | Val RMSE | **Test RMSE (resmi)** | Test RMSE (125'te kırpılmış) | Skor (resmi) | Eğitim süresi | CPU gecikmesi |
+|---|---|---|---|---|---|---|---|
+| FD001 | – (k = 1) | 13.89 | **15.66** | 14.55 | 436 | 12.6 s | 0.36 ms |
+| FD004 | evet (k = 6) | 14.92 | **26.78** | 14.87 | 4,685 | 30.2 s | 0.37 ms |
+
+FD001 sonucu literatürde beklenen aralıkta; bu, veri hattının doğru çalıştığını gösteriyor.
+
+### 2.2 Ablasyon A1: Koşula göre normalizasyonun etkisi (FD004)
+
+| Normalizasyon | Val RMSE | Test RMSE (resmi) | Test RMSE (kırpılmış) | Skor (resmi) |
+|---|---|---|---|---|
+| Koşula göre (k = 6) | 14.92 | **26.78** | **14.87** | **4,685** |
+| Küresel (k = 1) | 17.69 | 30.28 | 19.43 | 8,601 |
+| **Fark** | −2.77 | **−3.50** | **−4.56** | **−%46** |
+
+- Aynı model, aynı hiperparametreler ve aynı tohumla, **yalnızca bir ön işleme kararı** FD004
+  test RMSE'sini 3.5 puan (resmi hedef) ya da 4.6 puan (kırpılmış hedef) değiştiriyor. Skor
+  neredeyse yarıya iniyor.
+- Karşılaştırma için: literatürde FD004'te mimariler arası farklar çoğu zaman bu büyüklükte ya da
+  daha küçük raporlanıyor. **Tartışma bölümünde kaynaklı olarak doğrulanmalı.**
+- Sızıntı kontrolü: validation RMSE (test verisine hiç dokunmayan, ayrılmış eğitim motorları) test
+  RMSE ile tutarlı. Koşula göre normalizasyonun istatistikleri yalnızca eğitim motorlarından
+  hesaplanıyor. İyileşme sızıntıdan değil ön işlemeden geliyor.
+
+### 2.3 Test hedefini kırpmanın etkisi
+
+| Alt veri seti | Resmi hedef | 125'te kırpılmış hedef | Fark |
+|---|---|---|---|
+| FD001 | 15.66 | 14.55 | 1.1 |
+| FD004 | 26.78 | 14.87 | **11.9** |
+
+- FD004'te test motorlarının önemli bir kısmının gerçek RUL değeri 125'in üzerinde. Kırpma bu
+  motorlarda hatayı yapay olarak sıfırlıyor. Aynı tahminler, yalnızca değerlendirme konvansiyonu
+  değiştirilerek **11.9 RMSE puanı daha iyi** görünebiliyor.
+- Literatürdeki FD004 sonuçlarının doğrudan karşılaştırılamamasının somut bir örneği bu. Tezin
+  "metodolojik kontaminasyon" argümanı için güçlü bir kanıt.
+
+---
+
+## 3. Tartışma bölümü için argümanlar
+
+1. **Ön işleme, mimari seçimi kadar, hatta ondan fazla etkili olabilir.** A1'de tek bir
+   normalizasyon kararı FD004 RMSE'sini 3.5–4.6 puan değiştiriyor. Standartlaştırılmış bir
+   çerçeve olmadan raporlanan mimari farklarının ne kadarının modelden, ne kadarının ön işlemeden
+   geldiği ayırt edilemiyor. Bu, tezin çıkış noktasını doğrudan destekliyor (Bölüm 2, üçüncü
+   metodolojik kaynak).
+2. **Değerlendirme konvansiyonu sonuçları çarpıtıyor.** Test hedefinin kırpılması FD004'te RMSE'yi
+   yaklaşık yarıya indiriyor (2.3). Karşılaştırma tablolarında konvansiyonun belirtilmesi şart.
+3. **"Sabit sensör" listesi koşula bağlı.** Literatürde yaygın kullanılan liste çok koşullu
+   setlerde ancak koşula göre normalizasyonla anlam kazanıyor (1.2).
+4. **Kısa test motorları sessiz bir sorun.** W = 30 ile FD002/FD004'te 17 test motoru pencereye
+   sığmıyor. Çalışmaların bunu nasıl ele aldığı genellikle raporlanmıyor (1.4).
+
+---
+
+## 4. Tezde ayrı bir "Ablasyon Çalışmaları" alt bölümü için plan
+
+Önerideki duyarlılık analizleri (W, RUL_early) ile birleştirilerek tek bir alt bölüm olabilir.
+
+| Kod | Değişken | Değerler | Kapsam | Durum |
+|---|---|---|---|---|
+| A1 | Normalizasyon | koşula göre / küresel | 7 mimari × FD002, FD004 × 3 tohum | LSTM ön sonucu var (2.2) |
+| A2 | Test hedefi konvansiyonu | resmi / 125'te kırpılmış | tüm nihai çalışmalar (ek maliyet yok) | otomatik loglanıyor |
+| A3 | Pencere uzunluğu W | 20, 30, 40, 50 (+ doldurulan motor sayısı) | öneride tanımlı | planlandı |
+| A4 | RUL_early | 100, 125, 130 | öneride tanımlı | planlandı |
+
+A1 için: HPO her mimari için ana konfigürasyonda (koşula göre normalizasyon) yapılır. Ablasyonda
+en iyi hiperparametreler sabit tutulup yalnızca normalizasyon değiştirilir. Böylece ek HPO bütçesi
+gerekmez.
+
+---
+
+## 5. Öneriden sapmalar: danışmana ve jüriye açıklanacaklar
+
+| Konu | Öneride | Uygulamada | Gerekçe | Durum |
+|---|---|---|---|---|
+| FD002/FD004 normalizasyonu | Küresel Z-skor; koşula göre olan B planı | Koşula göre Z-skor standart | 1.2, 1.3, 2.2 | danışmana bildirilecek |
+| Kısa test motorları | belirtilmemiş | Soldan edge padding | 1.4 | danışmana bildirilecek |
+| Test hedefi | belirtilmemiş | Resmi (kırpılmamış) RUL ana; kırpılmış ikincil | 1.5, 2.3 | karar verildi |
+| Validation oranı | belirtilmemiş | Motor bazlı %20, sabit tohum | 1.6 | karar verildi |
+| İstatistiksel test | 3 tohum üzerinden eşli t / Wilcoxon | Test motorları üzerinden eşleştirme önerildi | n = 3 ile Wilcoxon'da mümkün olan en küçük p = 0.25 (decisions.md §3.1) | **danışmanla konuşulacak** |
+| Veri seti adresi | dashlink URL | NASA PCoE S3 aynası + SHA-256 | eski adres güncel değil | kaynakça güncellenecek |
+
+---
+
+## 6. Kaynakça için yapılacaklar
+
+- NASA veri seti künyesindeki URL'yi güncelle (1.1).
+- Koşula göre normalizasyonu kullanan C-MAPSS çalışmalarını bul ve yönteme atıf ekle. **Henüz
+  kaynak aranmadı; uydurma atıf yapılmamalı.**
+- Test hedefini kırpan ve kırpmayan çalışmaları ayırt eden bir karşılaştırma tablosu için
+  kaynakları işaretle.
