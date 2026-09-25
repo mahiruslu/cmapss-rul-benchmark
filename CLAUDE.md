@@ -39,6 +39,10 @@ The repo is currently a scaffold. Planned package layout under `src/rulbench/` (
 - C-MAPSS raw `.txt` files go in `data/raw/` and are not tracked. `data/processed/`, `mlruns/`, `mlartifacts/`, `outputs/`, `checkpoints/`, model weights (`*.pt`, `*.pth`, `*.ckpt`) and Optuna SQLite DBs are gitignored — never commit them.
 - Experiment tracking uses MLflow; HPO uses Optuna.
 
+## Decisions
+
+Read `docs/decisions.md` before touching data, splits, metrics or evaluation. It holds the fixed protocol from the approved thesis proposal, known problems in it (statistical testing, FD002/FD004 normalization, window length vs. short test engines), and the next-step work plan.
+
 ## Git
 
 Never add AI attribution anywhere: no `Co-Authored-By: Claude` (or any AI) trailers, no "Generated with Claude Code" lines, no session links in commit messages, PR descriptions, or files.
