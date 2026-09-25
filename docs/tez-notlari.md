@@ -6,7 +6,7 @@ durumunu (**kesin** = veriyle doğrulandı / **ön sonuç** = tek tohum, HPO yok
 
 - Teknik gerekçeler ve kararların İngilizce kaydı: `docs/decisions.md`
 - Deney kayıtları: MLflow (`uv run mlflow ui`, deney adı `baseline`)
-- Son güncelleme: 25.09.2026
+- Son güncelleme: 25.09.2026 (yedi mimari baseline + A5)
 
 ---
 
@@ -162,6 +162,66 @@ FD001 sonucu literatürde beklenen aralıkta; bu, veri hattının doğru çalı�
 - Literatürdeki FD004 sonuçlarının doğrudan karşılaştırılamamasının somut bir örneği bu. Tezin
   "metodolojik kontaminasyon" argümanı için güçlü bir kanıt.
 
+### 2.4 Yedi mimarinin varsayılan ayarlarla FD001 sonuçları
+
+> Varsayılan hiperparametreler (HPO yok), tohum 0. **Bu tablo mimari sıralaması değildir.**
+> Varsayılan ayarlar her mimari için eşit derecede iyi değil; adil karşılaştırmayı eşit bütçeli
+> HPO sağlayacak. Tabloda yalnızca yöntemin yedi mimaride de çalıştığı gösteriliyor.
+
+| Mimari | Parametre | Val RMSE | Test RMSE (resmi) | Test RMSE (125'te kırpılmış) | Skor (resmi) | CPU gecikmesi (b = 1) |
+|---|---|---|---|---|---|---|
+| CNN | 49,089 | 20.11 | 20.22 | 19.11 | 1,507 | 0.13 ms |
+| LSTM | 56,641 | 13.89 | 15.66 | 14.55 | 436 | 0.36 ms |
+| Bi-LSTM | 145,985 | 14.19 | 14.78 | 13.73 | 372 | 0.67 ms |
+| GRU | 43,009 | 13.99 | 15.61 | 14.36 | 521 | 0.36 ms |
+| TCN | 25,057 | 25.06 | 21.87 | 20.48 | 1,484 | 0.27 ms |
+| CNN-LSTM | 35,233 | 16.10 | 16.20 | 14.91 | 595 | 0.29 ms |
+| Transformer | 70,209 | 13.37 | 15.98 | 14.92 | 500 | 0.19 ms |
+
+Yöntem bölümü için mimari ayrıntıları: ortak regresyon başlığı (dropout → FC 32 → ReLU → tek
+doğrusal nöron). CNN: 3 × Conv1d (64 kanal, k = 5, BatchNorm) + global ortalama havuzlama.
+LSTM/GRU: 2 katman × 64, son katmanın son gizli durumu. Bi-LSTM: iki yönün son gizli durumları
+birleştiriliyor. TCN: 4 seviye, genişleme 1-2-4-8, k = 3, nedensel evrişim, alıcı alan 61 ≥ W.
+CNN-LSTM: 2 × Conv1d (32 kanal) → LSTM (64). Transformer: d_model 64, 4 başlık, 2 kodlayıcı
+katmanı, sinüzoidal konum kodlaması, zaman ekseninde ortalama havuzlama.
+
+**Gecikme gözlemi (H3 için ön işaret):** CPU'da batch = 1 çıkarımda CNN (0.13 ms) ve
+Transformer (0.19 ms), LSTM/GRU'dan (0.36 ms) belirgin biçimde hızlı. Bi-LSTM en yavaşı
+(0.67 ms). TCN (0.27 ms) CNN'den yavaş, çünkü 4 seviye × 2 evrişim ardışık çalışıyor. H3
+"evrişim tabanlılar RNN'lerden hızlı" diyor: CNN için doğrulanıyor, TCN için daha zayıf. Nihai
+modellerle yeniden ölçülecek.
+
+**CNN ve TCN'nin zayıf sonucu hata değil, aşırı uyum:** eval modunda CNN'in eğitim RMSE'si 5.8,
+validation RMSE'si 20.7 (ezberleme). TCN'de validation RMSE 7. epoch'ta en iyi değerine ulaşıp
+eğitim hatası düşmeye devam ederken yükseliyor. Bu iki model bilerek elle ayarlanmadı; aksi hâlde
+diğerlerinden fazla ayar almış olurlardı. Sorunu HPO'nun arama uzayı (dropout, L2, kanal sayısı,
+derinlik) çözecek. Tartışmada kullanılabilecek nokta: **varsayılan hiperparametrelerle yapılan
+karşılaştırmalar evrişim tabanlı mimarileri haksız biçimde dezavantajlı gösterebilir.** Eşit HPO
+bütçesinin gerekçelerinden biri bu.
+
+### 2.5 Ablasyon A5: Operasyonel ayarların girdi olarak kullanılması
+
+Öneride model girdisi 14 sensör + 3 operasyonel ayar. Ancak FD001/FD003 tek koşullu olduğundan
+bu setlerde ayarlar saf gürültü (os3 sabit, os1/os2 küçük dalgalanma). Aynı tohumla yeniden
+eğitilerek elde edilen sonuçlar:
+
+| Alt veri seti | Mimari | Ayarlarla (17 öznitelik) | Ayarsız (14 öznitelik) | Fark |
+|---|---|---|---|---|
+| FD001 | LSTM | 15.66 | 15.01 | −0.65 |
+| FD001 | CNN | 20.22 | 19.18 | −1.04 |
+| FD001 | TCN | 21.87 | 19.59 | −2.28 |
+| FD004 | LSTM | 26.78 | 26.89 | +0.11 |
+| FD004 | CNN | 29.94 | 29.75 | −0.19 |
+
+- FD001'de ayarlar üç mimaride de zarar veriyor. FD004'te etkisi yok denecek kadar küçük, çünkü
+  koşula göre normalizasyon koşul bilgisini zaten işlemiş oluyor.
+- Mekanizma: ayar kanalları çıkarım sırasında sıfırlandığında (yeniden eğitmeden) TCN'nin FD001
+  validation RMSE'si 25.1'den 33.9'a çıkıyor. Model gürültüye dayanmayı öğrenmiş.
+- **Öneri:** tüm alt veri setlerinde ayarlar çıkarılsın (14 öznitelik, tek ve tek biçimli kural).
+  Bu öneriden bir sapma; **HPO başlamadan danışmanla karara bağlanmalı** (bkz. Bölüm 5).
+- Tek tohumla yapıldığı için farklar gösterge niteliğinde; beş karşılaştırmanın hepsi aynı yönde
+  ya da nötr.
+
 ---
 
 ## 3. Tartışma bölümü için argümanlar
@@ -175,7 +235,14 @@ FD001 sonucu literatürde beklenen aralıkta; bu, veri hattının doğru çalı�
    yaklaşık yarıya indiriyor (2.3). Karşılaştırma tablolarında konvansiyonun belirtilmesi şart.
 3. **"Sabit sensör" listesi koşula bağlı.** Literatürde yaygın kullanılan liste çok koşullu
    setlerde ancak koşula göre normalizasyonla anlam kazanıyor (1.2).
-4. **Kısa test motorları sessiz bir sorun.** W = 30 ile FD002/FD004'te 17 test motoru pencereye
+4. **Varsayılan hiperparametreler mimarileri haksız biçimde sıralayabilir.** FD001'de varsayılan
+   ayarlarla CNN ve TCN aşırı uyum nedeniyle zayıf kalıyor (2.4). Hiperparametre bütçesi
+   eşitlenmeden yapılan karşılaştırmalar evrişim tabanlı ailelerin aleyhine sonuç verebilir.
+5. **Girdi seçimi de bir ön işleme kararı.** Tek koşullu setlerde operasyonel ayarları girdi
+   olarak vermek gürültü ekliyor ve bazı mimarileri (TCN'de 2.3 RMSE) daha çok etkiliyor (2.5).
+   Yani ön işleme kararlarının etkisi mimariden mimariye değişiyor. Bu da karşılaştırmaların
+   neden sabit bir hat gerektirdiğini gösteriyor.
+6. **Kısa test motorları sessiz bir sorun.** W = 30 ile FD002/FD004'te 17 test motoru pencereye
    sığmıyor. Çalışmaların bunu nasıl ele aldığı genellikle raporlanmıyor (1.4).
 
 ---
@@ -190,6 +257,7 @@ FD001 sonucu literatürde beklenen aralıkta; bu, veri hattının doğru çalı�
 | A2 | Test hedefi konvansiyonu | resmi / 125'te kırpılmış | tüm nihai çalışmalar (ek maliyet yok) | otomatik loglanıyor |
 | A3 | Pencere uzunluğu W | 20, 30, 40, 50 (+ doldurulan motor sayısı) | öneride tanımlı | planlandı |
 | A4 | RUL_early | 100, 125, 130 | öneride tanımlı | planlandı |
+| A5 | Operasyonel ayarlar girdi mi | 17 / 14 öznitelik | 7 mimari × 4 alt veri seti | LSTM/CNN/TCN ön sonucu var (2.5); ana hat kararı bekleniyor |
 
 A1 için: HPO her mimari için ana konfigürasyonda (koşula göre normalizasyon) yapılır. Ablasyonda
 en iyi hiperparametreler sabit tutulup yalnızca normalizasyon değiştirilir. Böylece ek HPO bütçesi
@@ -206,6 +274,7 @@ gerekmez.
 | Test hedefi | belirtilmemiş | Resmi (kırpılmamış) RUL ana; kırpılmış ikincil | 1.5, 2.3 | karar verildi |
 | Validation oranı | belirtilmemiş | Motor bazlı %20, sabit tohum | 1.6 | karar verildi |
 | İstatistiksel test | 3 tohum üzerinden eşli t / Wilcoxon | Test motorları üzerinden eşleştirme önerildi | n = 3 ile Wilcoxon'da mümkün olan en küçük p = 0.25 (decisions.md §3.1) | **danışmanla konuşulacak** |
+| Model girdisi | 14 sensör + 3 ayar | Öneri: yalnızca 14 sensör | Tek koşullu setlerde ayarlar gürültü (2.5) | **HPO'dan önce danışmanla karar verilecek** |
 | Veri seti adresi | dashlink URL | NASA PCoE S3 aynası + SHA-256 | eski adres güncel değil | kaynakça güncellenecek |
 
 ---

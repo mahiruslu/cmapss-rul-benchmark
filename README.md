@@ -8,8 +8,8 @@ Life Prediction on the C-MAPSS Dataset"* (*Derin Öğrenme Mimarilerinin C-MAPSS
 Kalan Faydalı Ömür Tahmini için Karşılaştırmalı Analizi*). Department of Computer Engineering,
 Selçuk University. Author: Muammer Mahir Uslu. Advisor: Assoc. Prof. Ahmet Cevahir Çınar.
 
-> **Status:** work in progress. Data pipeline, metrics, training loop and the LSTM baseline are done.
-> The other six architectures and HPO are next (see
+> **Status:** work in progress. Data pipeline, metrics, training loop and all seven architectures (with
+> default-hyperparameter baselines) are done. HPO is next (see
 > [Roadmap](#roadmap)).
 
 ---
@@ -151,7 +151,7 @@ tests/                  unit tests, including leakage tests
 - [x] Leakage tests (unit overlap, normalization fit on training data only)
 - [ ] Exploratory data analysis notebook
 - [x] Metrics module (RMSE, MAE, R², PHM08 Score)
-- [ ] Seven architectures behind a common interface
+- [x] Seven architectures behind a common interface
 - [x] Training loop, early stopping, MLflow logging
 - [x] LSTM sanity baseline (FD001, FD004)
 - [ ] Optuna HPO (7 architectures × 4 subsets × 50 trials)

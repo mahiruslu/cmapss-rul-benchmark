@@ -119,8 +119,9 @@ FD002/FD004. Report this next to the sensitivity analysis.
 6. ~~`metrics.py`~~ done (RMSE, MAE, R², PHM08 Score summed + per-engine mean), tested against
    sklearn and hand-computed Score values.
 7. ~~Sanity baseline~~ done, see §5.
-8. The remaining 6 architectures (CNN, Bi-LSTM, GRU, TCN, CNN-LSTM, Transformer) in
-   `src/rulbench/models/`, same `(B, W, F) -> (B,)` interface, baseline-run each on FD001.
+8. ~~All 7 architectures~~ done (`src/rulbench/models/`), shared regression head, baseline on
+   FD001 in §6.
+8b. **Decide `include_settings` before HPO** (§6, [ADVISOR]).
 9. `hpo.py`: Optuna TPE + MedianPruner around `train.fit` (`on_epoch` hook), search space from §1.
 10. EDA notebook (figures for the Veri bölümü).
 
@@ -145,3 +146,44 @@ epochs, patience 15. Apple M-series (MPS). `scripts/train_baseline.py`.
 - Clipping the test target matters a lot on FD004 (14.9 vs 26.8), because many test engines have a
   true RUL far above 125. Always state which convention a compared paper uses.
 - CPU latency (batch 1) ≈ 0.36 ms for the LSTM.
+
+## 6. Seven-architecture baseline on FD001 (defaults, no HPO, seed 0)
+
+All models share the regression head (dropout → FC 32 → ReLU → 1). Defaults are untuned
+starting points, not a fair comparison: the equal-budget HPO is what makes it fair.
+
+| Model | Params | Best epoch | Val RMSE | Test RMSE (official) | Test RMSE (clip 125) | Score (official) | CPU latency b=1 |
+|---|---|---|---|---|---|---|---|
+| CNN | 49,089 | 32 | 20.11 | 20.22 | 19.11 | 1,507 | 0.13 ms |
+| LSTM | 56,641 | 13 | 13.89 | 15.66 | 14.55 | 436 | 0.36 ms |
+| Bi-LSTM | 145,985 | 9 | 14.19 | **14.78** | 13.73 | 372 | 0.67 ms |
+| GRU | 43,009 | 8 | 13.99 | 15.61 | 14.36 | 521 | 0.36 ms |
+| TCN | 25,057 | 7 | 25.06 | 21.87 | 20.48 | 1,484 | 0.27 ms |
+| CNN-LSTM | 35,233 | 10 | 16.10 | 16.20 | 14.91 | 595 | 0.29 ms |
+| Transformer | 70,209 | 6 | 13.37 | 15.98 | 14.92 | 500 | 0.19 ms |
+
+### 6.1 CNN and TCN underperform with default hyperparameters
+Diagnosed, not a bug: evaluated in eval mode, CNN reaches train RMSE 5.8 vs val 20.7 (memorization,
+not a BatchNorm train/eval issue). TCN's val RMSE is best at epoch 7 and rises while train RMSE keeps
+falling. Both are overfitting with the default capacity/regularization. **Not hand-tuned on purpose**
+(that would give them extra, unequal tuning); the HPO search space (dropout up to 0.5, L2, channel
+count, depth) is where this gets fixed.
+
+### 6.2 Operational settings as input features  **[ADVISOR, decide before HPO]**
+The proposal uses 14 sensors + 3 operational settings. In FD001/FD003 (one operating condition) the
+settings are pure noise (os3 constant, os1/os2 jitter). Evidence, retrained, seed 0:
+
+| Subset | Model | Test RMSE with settings (17 feat.) | without (14 feat.) | Δ |
+|---|---|---|---|---|
+| FD001 | LSTM | 15.66 | 15.01 | −0.65 |
+| FD001 | CNN | 20.22 | 19.18 | −1.04 |
+| FD001 | TCN | 21.87 | 19.59 | −2.28 |
+| FD004 | LSTM | 26.78 | 26.89 | +0.11 |
+| FD004 | CNN | 29.94 | 29.75 | −0.19 |
+
+Also, zeroing the settings at inference (no retraining) moves TCN's FD001 val RMSE from 25.1 to
+33.9: it learned to rely on noise. Settings hurt on FD001 and are neutral on FD004, where
+condition-wise normalization already removes the regime effect. **Recommendation: drop the settings
+for all subsets (14 features)**, one uniform rule. It is a deviation from the proposal, so it needs
+advisor sign-off. Single seed, so the FD001 deltas are indicative; all five point the same way or
+are neutral.

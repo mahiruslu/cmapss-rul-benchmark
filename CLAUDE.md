@@ -27,7 +27,7 @@ uv run ruff format .                      # format
 
 ## Architecture
 
-Package under `src/rulbench/`: `data` (loading + shared preprocessing pipeline, `prepare()`), `splits` (engine-wise, persisted in `configs/splits/`), `utils`. Still to come: `metrics`, `models`, `train`, `hpo`. Data: `uv run python scripts/download_data.py` (SHA-256 verified).
+Package under `src/rulbench/`: `data` (loading + shared preprocessing pipeline, `prepare()`), `splits` (engine-wise, persisted in `configs/splits/`), `metrics`, `train` (shared loop, cost metrics), `models` (registry `build_model`, 7 architectures, shared `regression_head`), `utils`. Still to come: `hpo`. Data: `uv run python scripts/download_data.py` (SHA-256 verified).
 
 - `rulbench.utils.set_seed` seeds Python/NumPy/Torch RNGs — call it at the start of every run for reproducibility.
 - `rulbench.utils.get_device` picks CUDA > MPS (Apple Silicon, local dev) > CPU; training is expected to also run on Colab/HPC CUDA, so avoid device-specific code paths.
