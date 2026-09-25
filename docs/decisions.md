@@ -58,39 +58,62 @@ operating conditions) those channels are not constant, and global Z-score leaves
 regime dominating the signal. The proposal lists condition-wise normalization only as a Plan B in
 WP-5. Adding it after the fact would mean rerunning everything.
 
-**Proposed fix:** make operating-condition-wise normalization part of the standard pipeline for
-FD002/FD004 from the start. Cluster the 3 operational settings (KMeans, k = 6), then Z-score per
-cluster with training statistics. Choose the sensors to drop per subset by variance on training data,
-and document the choice. It is the same pipeline for all 7 architectures, so fairness is preserved.
+**Proposed fix (implemented, `ConditionNormalizer`):** operating-condition-wise Z-score is part of
+the standard pipeline. KMeans (k = 6) on the 3 operational settings, fit on training units only,
+then per-condition mean/std for the 14 sensors. The 3 settings are Z-scored globally. FD001/FD003
+use k = 1 (plain global Z-score), so it is the same pipeline for all 7 architectures.
 
-### 3.3 W = 30 does not fit every test engine  **[VERIFY IN EDA, then ADVISOR]**
-Some test trajectories in FD002 and FD004 are believed to be shorter than 30 cycles (reported
-minimums around 21 and 19). W = 40/50 in the sensitivity analysis makes this worse. First confirm
-the actual minimum test length per subset in EDA. Then pick one option and write it into the method
-section:
-- (a) left-pad short sequences (edge-value or zero padding + mask), or
-- (b) subset-specific W (e.g. smaller W for FD002/FD004), or
-- (c) exclude W values that don't fit from the sensitivity grid for that subset.
+**Verified on the data (2026-09-25):** globally, no sensor is constant in FD002/FD004. Within an
+operating condition, sensors 1, 5, 6, 10, 16, 18 and 19 are near-constant in both (max
+within-condition std: s1/s5/s18/s19 = 0, s6 ≤ 0.023, s10 ≤ 0.007, s16 ≤ 0.004). **So the proposal's
+fixed 14-sensor list holds for all four subsets once condition-wise normalization is applied.** No
+per-subset sensor selection is needed. Note that in FD003, s6 and s10 are not exactly constant
+globally; they are dropped anyway to keep one feature set across subsets.
 
-Option (a) keeps W uniform across subsets and is the closest to the proposal.
+After the pipeline, val/test sensor std is 0.83–0.95 on all four subsets (split seed 0).
 
-### 3.4 Other things to verify
-- The kaynakça dataset URL (`c3.ndc.nasa.gov/dashlink/...`) may be dead. Download from the current
-  NASA PCoE data repository and update the reference.
-- The validation split ratio is not specified in the proposal. Default: 20% of training engines,
-  stratification not needed, split seeded and saved to `configs/`.
+### 3.3 W = 30 does not fit every test engine  **[VERIFIED; ADVISOR sign-off on padding]**
+Test trajectory lengths (checked on the raw files):
+
+| Subset | Test units | Min length | Units < 30 | Units < 50 |
+|---|---|---|---|---|
+| FD001 | 100 | 31 | 0 | 7 |
+| FD002 | 259 | 21 | 6 | 24 |
+| FD003 | 100 | 38 | 0 | 3 |
+| FD004 | 248 | 19 | 11 | 20 |
+
+**Implemented option (a):** `last_windows` left-pads short test engines by repeating their first
+observed row (edge padding). W stays uniform across subsets, as in the proposal. The number of padded
+engines is stored (`PreparedData.test_padded`) and must be reported. Training/validation windows
+never need padding (minimum training length is 128 cycles). With W = 50, 20–24 engines are padded in
+FD002/FD004. Report this next to the sensitivity analysis.
+
+### 3.4 Other decisions and things to verify
+- **Dataset source:** the kaynakça URL (`c3.ndc.nasa.gov/dashlink/...`) is outdated. Data is
+  downloaded from the NASA PCoE repository mirror
+  (`phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip`)
+  by `scripts/download_data.py`, which checks the SHA-256 of all 12 files. Update the reference.
+- **Validation split:** 20% of training engines, engine-wise, split seed 0. It is fixed and committed
+  in `configs/splits/` and shared by every architecture and training seed.
+- **Test target clipping  [ADVISOR]:** the default is to report on the official, unclipped test RUL
+  (`clip_test_target: false`). Many papers clip the true test RUL at 125 too, which lowers RMSE.
+  Decide which one is primary. Computing both is cheap, so log both and state clearly which one is
+  compared with the literature.
+- **Validation metric:** early stopping and HPO use RMSE over all validation windows (labels clipped
+  at RUL_early), which is a more stable signal than one window per engine. Test uses last window per
+  engine only.
 - WP-2 text lists only RMSE, MAE and Score; the Method section also has R². Report all four.
 
 ## 4. Work plan (next steps)
 
-1. Download C-MAPSS → `data/raw/` (train/test/RUL files for FD001–FD004).
-2. `src/rulbench/data.py`: loading, column naming, RUL labelling (piecewise), sensor selection,
-   normalization (global + condition-wise), windowing (with padding option).
-3. `src/rulbench/splits.py`: engine-wise train/val split, saved split files.
-4. `tests/`: leakage tests (unit overlap, normalization fit on train only), label tests, window-shape
-   tests.
-5. `notebooks/eda.ipynb`: resolve 3.3 (min test lengths), sensor variance per subset, operating
-   regime clusters, RUL distributions → thesis Veri bölümü.
+1. ~~Download C-MAPSS~~ done (`scripts/download_data.py`).
+2. ~~`data.py`~~ done: loading, piecewise RUL, fixed features, condition-wise normalization,
+   windows, test edge-padding.
+3. ~~`splits.py`~~ done: engine-wise split, saved in `configs/splits/`.
+4. ~~tests~~ done: `tests/test_data.py` (leakage, labels, windows, padding, real-data checks).
+5. `notebooks/eda.ipynb`: figures for the thesis Veri bölümü (sensor trends, operating regime
+   clusters, RUL/length distributions, correlation matrices). The numbers in 3.2/3.3 are already
+   verified.
 6. `src/rulbench/metrics.py` + tests (RMSE, MAE, R², PHM08 Score).
 7. Sanity baseline: LSTM on FD001. Expected test RMSE is roughly 13–16. If far off, debug the
    pipeline before adding the other architectures.

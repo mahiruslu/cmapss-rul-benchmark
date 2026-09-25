@@ -27,7 +27,7 @@ uv run ruff format .                      # format
 
 ## Architecture
 
-The repo is currently a scaffold. Planned package layout under `src/rulbench/` (per README): `data`, `splits`, `metrics`, `models`, `train`, `hpo`. Only `utils.py` and an empty `models/` package exist so far.
+Package under `src/rulbench/`: `data` (loading + shared preprocessing pipeline, `prepare()`), `splits` (engine-wise, persisted in `configs/splits/`), `utils`. Still to come: `metrics`, `models`, `train`, `hpo`. Data: `uv run python scripts/download_data.py` (SHA-256 verified).
 
 - `rulbench.utils.set_seed` seeds Python/NumPy/Torch RNGs — call it at the start of every run for reproducibility.
 - `rulbench.utils.get_device` picks CUDA > MPS (Apple Silicon, local dev) > CPU; training is expected to also run on Colab/HPC CUDA, so avoid device-specific code paths.
