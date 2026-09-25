@@ -25,3 +25,4 @@ checkpoints/
 *.ckpt
 optuna*.db
 *.sqlite
+mlflow.db

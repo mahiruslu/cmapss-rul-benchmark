@@ -95,10 +95,10 @@ FD002/FD004. Report this next to the sensitivity analysis.
   by `scripts/download_data.py`, which checks the SHA-256 of all 12 files. Update the reference.
 - **Validation split:** 20% of training engines, engine-wise, split seed 0. It is fixed and committed
   in `configs/splits/` and shared by every architecture and training seed.
-- **Test target clipping  [ADVISOR]:** the default is to report on the official, unclipped test RUL
-  (`clip_test_target: false`). Many papers clip the true test RUL at 125 too, which lowers RMSE.
-  Decide which one is primary. Computing both is cheap, so log both and state clearly which one is
-  compared with the literature.
+- **Test target clipping (decided 2026-09-25):** the primary test target is the true RUL
+  **clipped at RUL_early = 125** (`clip_test_target: true`), the common convention in the C-MAPSS
+  literature. Metrics on the official unclipped RUL are always logged as a secondary result
+  (`PreparedData.y_test_unclipped`). State this in the method section when comparing to papers.
 - **Validation metric:** early stopping and HPO use RMSE over all validation windows (labels clipped
   at RUL_early), which is a more stable signal than one window per engine. Test uses last window per
   engine only.
@@ -114,6 +114,32 @@ FD002/FD004. Report this next to the sensitivity analysis.
 5. `notebooks/eda.ipynb`: figures for the thesis Veri bölümü (sensor trends, operating regime
    clusters, RUL/length distributions, correlation matrices). The numbers in 3.2/3.3 are already
    verified.
-6. `src/rulbench/metrics.py` + tests (RMSE, MAE, R², PHM08 Score).
-7. Sanity baseline: LSTM on FD001. Expected test RMSE is roughly 13–16. If far off, debug the
-   pipeline before adding the other architectures.
+6. ~~`metrics.py`~~ done (RMSE, MAE, R², PHM08 Score summed + per-engine mean), tested against
+   sklearn and hand-computed Score values.
+7. ~~Sanity baseline~~ done, see §5.
+8. The remaining 6 architectures (CNN, Bi-LSTM, GRU, TCN, CNN-LSTM, Transformer) in
+   `src/rulbench/models/`, same `(B, W, F) -> (B,)` interface, baseline-run each on FD001.
+9. `hpo.py`: Optuna TPE + MedianPruner around `train.fit` (`on_epoch` hook), search space from §1.
+10. EDA notebook (figures for the Veri bölümü).
+
+## 5. Baseline results (default LSTM, no HPO, seed 0, split seed 0)
+
+LSTM: 2 layers × 64 hidden, dropout 0.2, 56,641 parameters. Adam lr 1e-3, batch 256, max 100
+epochs, patience 15. Apple M-series (MPS). `scripts/train_baseline.py`.
+
+| Subset | Condition norm | Val RMSE | Test RMSE (clip 125) | Test RMSE (unclipped) | Score (clip) |
+|---|---|---|---|---|---|
+| FD001 | – (k = 1) | 13.89 | 14.55 | 15.66 | 403 |
+| FD004 | yes (k = 6) | 14.92 | 14.87 | 26.78 | 1,188 |
+| FD004 | **no** (ablation) | 17.69 | 19.43 | 30.28 | 3,910 |
+
+- FD001 is in the expected 13–16 range, so the pipeline is sound.
+- FD004 with condition-wise normalization beats many published FD004 numbers (often 20–28 for
+  LSTM/CNN). Checked for leakage: validation RMSE (held-out training engines, no test data) agrees
+  with test RMSE, and turning condition-wise normalization off costs 4.6 RMSE points. **The gain
+  comes from preprocessing, not the model.** This supports the thesis claim that preprocessing
+  choices confound published architecture comparisons. Worth a dedicated ablation in the thesis
+  (condition norm on/off × 7 architectures on FD002/FD004).
+- Clipping the test target matters a lot on FD004 (14.9 vs 26.8), because many test engines have a
+  true RUL far above 125. Always state which convention a compared paper uses.
+- CPU latency (batch 1) ≈ 0.36 ms for the LSTM.

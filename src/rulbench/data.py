@@ -187,7 +187,10 @@ class PreparedData:
     y_val: np.ndarray
     u_val: np.ndarray
     X_test: np.ndarray
-    y_test: np.ndarray  # true RUL at last cycle (clipped only if clip_test_target)
+    y_test: (
+        np.ndarray
+    )  # primary target: true RUL at last cycle, clipped at rul_early if clip_test_target
+    y_test_unclipped: np.ndarray  # official RUL file values, always reported as secondary
     u_test: np.ndarray
     test_padded: np.ndarray
     normalizer: ConditionNormalizer
@@ -201,7 +204,7 @@ def prepare(
     rul_early: float = 125.0,
     include_settings: bool = True,
     condition_norm: bool = True,
-    clip_test_target: bool = False,
+    clip_test_target: bool = True,
     seed: int = 0,
 ) -> PreparedData:
     """Full shared pipeline for one subset and one fixed train/val unit split."""
@@ -227,6 +230,20 @@ def prepare(
     X_tr, y_tr, u_tr = make_windows(tr, features, window)
     X_va, y_va, u_va = make_windows(va, features, window)
     X_te, y_te, u_te, pad = last_windows(te, features, window)
+    y_te_raw = raw.test_rul.astype(np.float32)
     return PreparedData(
-        raw.name, features, X_tr, y_tr, u_tr, X_va, y_va, u_va, X_te, y_te, u_te, pad, sensor_norm
+        raw.name,
+        features,
+        X_tr,
+        y_tr,
+        u_tr,
+        X_va,
+        y_va,
+        u_va,
+        X_te,
+        y_te,
+        y_te_raw,
+        u_te,
+        pad,
+        sensor_norm,
     )
