@@ -187,3 +187,17 @@ condition-wise normalization already removes the regime effect. **Recommendation
 for all subsets (14 features)**, one uniform rule. It is a deviation from the proposal, so it needs
 advisor sign-off. Single seed, so the FD001 deltas are indicative; all five point the same way or
 are neutral.
+
+## 7. WP-1..WP-3 close-out (2026-10-17)
+
+- 7 × 4 default-hyperparameter grid done: `scripts/run_baseline_grid.py` → `results/baseline/`
+  (per-run JSON incl. per-engine test predictions for engine-paired tests; `grid.csv`);
+  checkpoints in `checkpoints/baseline/` (gitignored). Numbers: `docs/tez-notlari.md` §2.6.
+- EDA for the thesis: `scripts/eda.py` → `results/figures/eda/`, `results/eda/summary.json`.
+  New finding: in two-fault-mode subsets (FD003/FD004) s7, s12, s15, s20, s21 move in opposite
+  directions across engines (rising share 0.44/0.56 vs 0/1 in FD001), so their average correlation
+  with RUL collapses. s2, s3, s4, s11, s17 are consistent.
+- Reference check: several seminar/proposal references could not be found or were wrong (incl.
+  He et al. 2023 "ARMA-DSGCN", which is in the proposal). Only verified sources are cited in the
+  thesis draft. Details: `docs/tez-notlari.md` §6.
+- Still blocking WP-4: decision on 17 vs 14 input features (§6.2) and the statistical test plan (§3.1).

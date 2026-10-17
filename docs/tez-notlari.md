@@ -6,7 +6,9 @@ durumunu (**kesin** = veriyle doğrulandı / **ön sonuç** = tek tohum, HPO yok
 
 - Teknik gerekçeler ve kararların İngilizce kaydı: `docs/decisions.md`
 - Deney kayıtları: MLflow (`uv run mlflow ui`, deney adı `baseline`)
-- Son güncelleme: 25.09.2026 (yedi mimari baseline + A5)
+- Son güncelleme: 17.10.2026 (7×4 baseline grid, EDA şekilleri, kaynak doğrulaması)
+- Tez taslağı (Word): `~/Docs/YL/TEZ/MuammerMahirUslu_248273001013_Tez_Taslak.docx`
+- İP raporları: `~/Docs/YL/TEZ/IP1_Ilerleme_Raporu.docx`, `IP2_...`, `IP3_...`; literatür tablosu `IP1_Literatur_Ozet_Tablosu.xlsx`
 
 ---
 
@@ -222,6 +224,56 @@ eğitilerek elde edilen sonuçlar:
 - Tek tohumla yapıldığı için farklar gösterge niteliğinde; beş karşılaştırmanın hepsi aynı yönde
   ya da nötr.
 
+### 2.6 Yedi mimari × dört alt veri seti baseline (ön sonuç, İP-3)
+
+> Varsayılan hiperparametreler, tohum 0, 17 öznitelik. Yeniden üretmek için:
+> `uv run python scripts/run_baseline_grid.py` → `results/baseline/grid.csv`, `results/baseline/runs/*.json`
+> (motor bazlı test tahminleri dahil), `checkpoints/baseline/*.pt`.
+
+Test RMSE (resmi hedef):
+
+| Mimari | FD001 | FD002 | FD003 | FD004 |
+|---|---|---|---|---|
+| CNN | 20,22 | 28,30 | 22,12 | 29,94 |
+| LSTM | 15,66 | 28,31 | 17,69 | 26,78 |
+| Bi-LSTM | 14,78 | 26,76 | 16,96 | 26,53 |
+| GRU | 15,61 | 26,84 | 15,87 | 26,84 |
+| TCN | 21,87 | 36,21 | 24,37 | 36,49 |
+| CNN-LSTM | 16,20 | 26,73 | 17,02 | 27,60 |
+| Transformer | 15,98 | 25,85 | 15,39 | 26,34 |
+
+Test RMSE (125'te kırpılmış hedef, yalnızca literatür karşılaştırması için):
+
+| Mimari | FD001 | FD002 | FD003 | FD004 |
+|---|---|---|---|---|
+| CNN | 19,11 | 16,91 | 20,98 | 20,20 |
+| LSTM | 14,55 | 15,40 | 16,33 | 14,87 |
+| Bi-LSTM | 13,73 | 14,20 | 15,84 | 15,20 |
+| GRU | 14,36 | 13,75 | 14,68 | 14,72 |
+| TCN | 20,48 | 23,35 | 22,75 | 23,82 |
+| CNN-LSTM | 14,91 | 13,89 | 15,98 | 16,03 |
+| Transformer | 14,92 | 13,46 | 14,33 | 14,74 |
+
+- Kırpılmış hedefle varsayılan Transformer FD002'de 13,46 veriyor. Wang ve ark. (2025) aynı
+  konvansiyonla (test RUL 0–125'e kırpılmış) özel tasarlanmış TBiGNet için FD002'de 13,67
+  raporluyor. Tek tohum olduğu için ihtiyatla; ama konvansiyonun etkisini gösteren güçlü bir örnek.
+- Kırpılmış/kırpılmamış farkı FD002/FD004'te 11–13 çevrim (LSTM FD002: 28,31 → 15,40).
+- Skor (resmi hedef) FD002'de LSTM 16.334, Transformer 6.220: RMSE yakın olsa da geç tahmin
+  davranışı mimariler arasında çok farklı. Nihai analizde Skor ayrıca yorumlanmalı.
+- Yeniden üretilebilirlik: FD001 sonuçları 25.09'daki tek tek koşularla basamağına kadar aynı.
+
+### 2.7 EDA: arıza modu sayısı sensör davranışını değiştiriyor (kesin)
+
+`uv run python scripts/eda.py` → `results/eda/summary.json` (`rising_share_last100`, `sensor_rul_corr_all`),
+şekil `results/figures/eda/sekil_korelasyon_tum_altkumeler.png`.
+
+- Arızaya kalan son 100 çevrimde sensörün artış gösterdiği motor oranı: FD001'de s7, s12, s20, s21
+  için 0,00 ve s15 için 1,00 (tüm motorlar aynı yön). FD003'te bu sensörlerde oran 0,44 / 0,56:
+  iki arıza modu bu sensörleri zıt yönde etkiliyor.
+- Sonuç: FD003/FD004'te s15, s20, s21'in RUL ile ortalama korelasyonu ~0'a iniyor; s7 ve s12'nin
+  işareti dönüyor. s2, s3, s4, s11, s17 her durumda tutarlı (FD001–FD004'te en güçlü: s11, |r| ≈ 0,76–0,81).
+- Tezde: Bölüm 3.2 (Şekil 3.4). AS3 (arıza modu karmaşıklığına sağlamlık) için gerekçe.
+
 ---
 
 ## 3. Tartışma bölümü için argümanlar
@@ -242,7 +294,12 @@ eğitilerek elde edilen sonuçlar:
    olarak vermek gürültü ekliyor ve bazı mimarileri (TCN'de 2.3 RMSE) daha çok etkiliyor (2.5).
    Yani ön işleme kararlarının etkisi mimariden mimariye değişiyor. Bu da karşılaştırmaların
    neden sabit bir hat gerektirdiğini gösteriyor.
-6. **Kısa test motorları sessiz bir sorun.** W = 30 ile FD002/FD004'te 17 test motoru pencereye
+6. **Literatürdeki protokol çeşitliliği belgelendi.** Tam metni incelenen 9 çalışmada üç
+   farklı normalizasyon, sabit veya alt veri setine bağlı pencere (Li ve ark. 2018: 30/20/30/15),
+   RUL tavanı 125 veya 130 (Zheng ve ark. 2017) ve motor bazlı / rastgele yüzde validation
+   kullanılıyor; Wang ve ark. (2025) test hedefini de kırpıyor. Ramasso ve Saxena (2014) 70+ yayında
+   karşılaştırma güçlüğünü zaten raporlamış. Tez taslağı Çizelge 2.1–2.2.
+7. **Kısa test motorları sessiz bir sorun.** W = 30 ile FD002/FD004'te 17 test motoru pencereye
    sığmıyor. Çalışmaların bunu nasıl ele aldığı genellikle raporlanmıyor (1.4).
 
 ---
@@ -279,10 +336,33 @@ gerekmez.
 
 ---
 
-## 6. Kaynakça için yapılacaklar
+## 6. Kaynakça doğrulaması (17.10.2026, kesin)
 
-- NASA veri seti künyesindeki URL'yi güncelle (1.1).
-- Koşula göre normalizasyonu kullanan C-MAPSS çalışmalarını bul ve yönteme atıf ekle. **Henüz
-  kaynak aranmadı; uydurma atıf yapılmamalı.**
-- Test hedefini kırpan ve kırpmayan çalışmaları ayırt eden bir karşılaştırma tablosu için
-  kaynakları işaretle.
+Seminer ve önerideki tüm DOI'ler Crossref'te, DOI'siz künyeler Crossref/OpenAlex/arXiv aramasıyla
+kontrol edildi. Ayrıntı: `IP1_Literatur_Ozet_Tablosu.xlsx` → "Doğrulanamayan Kaynaklar" sayfası.
+
+**Bulunamayan / hatalı künyeler (tezde KULLANILMAYACAK):**
+- He ve ark. (2023) "ARMA-DSGCN", RESS 234, 109208 → böyle bir makale yok; DOI Lee ve Kramer (2023)
+  CVaR makalesine çıkıyor. KAYNAKLAR/"Dongjin Lee.pdf" bu yanlış makale. **Tez önerisinin
+  kaynakçasında da var → danışmana bildirilmeli.** Seminerdeki "FD001 RMSE 11,59 / Skor 191,05" kullanılamaz.
+- Lin ve Li (2022) RESS 226 108648 → DOI başka makale (Han ve ark. 2022).
+- Wu ve ark. (2021) IEEE TR 69(1) 401–412 → cilt/sayfa Wang, B. ve ark.'nın makalesiyle aynı; bulunamadı.
+  Seminer tablosundaki "RMSE 16,89 / Skor 732" kullanılamaz.
+- Zhu ve ark. (2023) MSSP 208 111009 → bulunamadı; gerçek çalışma Zhu, Chen ve Peng (2019) IEEE TIE.
+  Seminerdeki "CNN+GRU+SA RMSE 11,91" kullanılamaz.
+- Zhu, Y. ve ark. (2022) Appl. Sci. 12(11) 5380 → o makale numarası başka çalışmaya ait.
+- Meli ve Pasquarelli (2023), Shukla (2020) → bulunamadı. Öztürk (2024), Kim (2025) → metinde var, kaynakçada yok.
+
+**Düzeltilenler:** Chadha ve ark. (2022) → IEEE Access 10, 74244–74258 (seminerdeki INDIN DOI'si
+yanlış). Liao ve ark. → 2016 (2018 değil). Zhang, J. ve ark. DOI → 10.1016/j.ress.2021.108297.
+Akbari Pour ve ark. (2025) → IEEE Access 13, 203705–203722 (seminerdeki "FD001 RMSE 8,00" özette
+yok, tam metinden doğrulanmalı; seminerde "Mazloumi ve ark." diye geçiyor, ilk yazar Akbari Pour).
+
+**Yazım kılavuzu:** Selçuk FBE kılavuzu metin içinde "ve ark." ve kendi künye biçimini
+(Soyad, A., yıl, başlık, *Dergi*, cilt (sayı), sayfa) istiyor; öneride APA 7 kullanılmıştı.
+Tez taslağı kılavuza göre yazıldı.
+
+**Yapılacaklar:**
+- "Özet" düzeyindeki 28 kaynağın ön işleme ve sonuç sütunlarını tam metinden doldur.
+- Akbari Pour ve ark. (2025), Zhang, Z. ve ark. (2022) DAST ve Chadha ve ark. (2022) sonuç
+  tablolarını tam metinden al (DAST tabloları PDF'te görüntü olduğu için metin çıkarılamadı).

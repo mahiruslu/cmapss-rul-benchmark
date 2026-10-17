@@ -280,6 +280,64 @@ def fig_condition_norm(raw) -> dict:
     }
 
 
+def fig_correlation_all(raws) -> dict:
+    """Sensor-RUL correlation, all subsets (FD002/FD004 after condition-wise normalization)."""
+    fig, axes = plt.subplots(1, 4, figsize=(11, 3.4), sharey=True)
+    out = {}
+    for ax, (name, raw) in zip(axes, raws.items(), strict=True):
+        df = add_train_rul(raw.train, 125)
+        if N_CONDITIONS[name] > 1:
+            df = ConditionNormalizer(N_CONDITIONS[name], SENSORS, seed=0).fit(df).transform(df)
+        corr = df[SENSORS].corrwith(df["rul"])
+        out[name] = {s: round(float(v), 3) for s, v in corr.items()}
+        y = np.arange(len(SENSORS))
+        colors = [DIVERGING(0.5 + v / 2) for v in corr.to_numpy()]
+        ax.barh(y, corr.to_numpy(), color=colors, edgecolor=MUTED, linewidth=0.4)
+        ax.axvline(0, color=INK2, lw=0.8)
+        ax.set_xlim(-1, 1)
+        ax.set_title(name + (" (koşula göre norm.)" if N_CONDITIONS[name] > 1 else ""), fontsize=9)
+        ax.set_xlabel("RUL ile korelasyon")
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(np.arange(len(SENSORS)), SENSORS, fontsize=8)
+    axes[0].invert_yaxis()
+    fig.tight_layout()
+    save(fig, "sekil_korelasyon_tum_altkumeler")
+    return out
+
+
+def conditions_table(raws) -> dict:
+    out = {}
+    for name in ("FD002", "FD004"):
+        raw = raws[name]
+        norm = ConditionNormalizer(6, SENSORS, seed=0).fit(raw.train)
+        c_tr, c_te = norm.conditions(raw.train), norm.conditions(raw.test)
+        out[name] = {
+            "train_counts": np.bincount(c_tr, minlength=6).tolist(),
+            "test_counts": np.bincount(c_te, minlength=6).tolist(),
+            "centers": np.round(norm.kmeans.cluster_centers_, 3).tolist(),
+        }
+    return out
+
+
+def fault_mode_direction(raws) -> dict:
+    """Share of training engines whose sensor rises over the last 100 cycles before failure.
+
+    One fault mode -> every engine moves the same way (share 0 or 1); two fault modes (FD003/FD004)
+    split some sensors into opposite directions.
+    """
+    out = {}
+    for name in ("FD001", "FD003"):
+        df = add_train_rul(raws[name].train, None)
+        res = {}
+        for s in SENSORS:
+            slopes = [
+                np.polyfit(-g["rul"], g[s], 1)[0] for _, g in df[df["rul"] <= 100].groupby("unit")
+            ]
+            res[s] = round(float(np.mean(np.array(slopes) > 0)), 2)
+        out[name] = res
+    return out
+
+
 def sensor_variance(raws) -> dict:
     out = {}
     for name, raw in raws.items():
@@ -311,6 +369,9 @@ def main() -> None:
     summary["fd002_conditions"] = fig_conditions(raws["FD002"])
     summary["fd002_condition_norm_example"] = fig_condition_norm(raws["FD002"])
     summary["dropped_sensor_variance"] = sensor_variance(raws)
+    summary["sensor_rul_corr_all"] = fig_correlation_all(raws)
+    summary["conditions_fd002_fd004"] = conditions_table(raws)
+    summary["rising_share_last100"] = fault_mode_direction(raws)
     test_rul = {n: add_test_rul(r.test, r.test_rul, None)["rul"].max() for n, r in raws.items()}
     summary["test_rul_max_any_cycle"] = {k: float(v) for k, v in test_rul.items()}
     summary["settings_columns"] = SETTINGS

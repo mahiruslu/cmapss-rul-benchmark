@@ -156,11 +156,11 @@ tests/                  unit tests, including leakage tests
 - [x] Data download with checksum verification
 - [x] Shared preprocessing pipeline and engine-wise splits
 - [x] Leakage tests (unit overlap, normalization fit on training data only)
-- [ ] Exploratory data analysis notebook
+- [x] Exploratory data analysis (scripts/eda.py, thesis figures)
 - [x] Metrics module (RMSE, MAE, R², PHM08 Score)
 - [x] Seven architectures behind a common interface
 - [x] Training loop, early stopping, MLflow logging
-- [x] LSTM sanity baseline (FD001, FD004)
+- [x] Default-hyperparameter baseline grid, 7 architectures × 4 subsets
 - [ ] Optuna HPO (7 architectures × 4 subsets × 50 trials)
 - [ ] Final runs (3 seeds), statistical analysis, Pareto analysis
 - [ ] Trained weights and full results
