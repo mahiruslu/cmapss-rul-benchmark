@@ -123,6 +123,13 @@ d.X_train.shape   # (n_windows, 30, 17)
 d.X_test.shape    # (100, 30, 17), last window per test engine
 ```
 
+## PyCharm
+
+Open the repository folder; the interpreter is `.venv` (created by `uv sync`). Shared run
+configurations live in `.run/` and appear in the run menu: **Tests**, **Check env**,
+**Download data**, **Baseline (LSTM, FD001)** (edit its parameters for other models/subsets) and
+**MLflow UI** (then open http://127.0.0.1:5000).
+
 ## Repository layout
 
 ```
