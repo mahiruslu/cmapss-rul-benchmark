@@ -1,0 +1,291 @@
+{
+ "subsets": [
+  {
+   "subset": "FD001",
+   "conditions": 1,
+   "fault_modes": 1,
+   "train_units": 100,
+   "test_units": 100,
+   "train_rows": 20631,
+   "test_rows": 13096,
+   "train_len_min": 128,
+   "train_len_mean": 206.3,
+   "train_len_max": 362,
+   "test_len_min": 31,
+   "test_len_mean": 131.0,
+   "test_len_max": 303,
+   "test_lt_30": 0,
+   "test_lt_50": 7,
+   "test_rul_min": 7,
+   "test_rul_mean": 75.5,
+   "test_rul_max": 145,
+   "test_rul_gt_125": 11
+  },
+  {
+   "subset": "FD002",
+   "conditions": 6,
+   "fault_modes": 1,
+   "train_units": 260,
+   "test_units": 259,
+   "train_rows": 53759,
+   "test_rows": 33991,
+   "train_len_min": 128,
+   "train_len_mean": 206.8,
+   "train_len_max": 378,
+   "test_len_min": 21,
+   "test_len_mean": 131.2,
+   "test_len_max": 367,
+   "test_lt_30": 6,
+   "test_lt_50": 24,
+   "test_rul_min": 6,
+   "test_rul_mean": 81.2,
+   "test_rul_max": 194,
+   "test_rul_gt_125": 57
+  },
+  {
+   "subset": "FD003",
+   "conditions": 1,
+   "fault_modes": 2,
+   "train_units": 100,
+   "test_units": 100,
+   "train_rows": 24720,
+   "test_rows": 16596,
+   "train_len_min": 145,
+   "train_len_mean": 247.2,
+   "train_len_max": 525,
+   "test_len_min": 38,
+   "test_len_mean": 166.0,
+   "test_len_max": 475,
+   "test_lt_30": 0,
+   "test_lt_50": 3,
+   "test_rul_min": 6,
+   "test_rul_mean": 75.3,
+   "test_rul_max": 145,
+   "test_rul_gt_125": 15
+  },
+  {
+   "subset": "FD004",
+   "conditions": 6,
+   "fault_modes": 2,
+   "train_units": 249,
+   "test_units": 248,
+   "train_rows": 61249,
+   "test_rows": 41214,
+   "train_len_min": 128,
+   "train_len_mean": 246.0,
+   "train_len_max": 543,
+   "test_len_min": 19,
+   "test_len_mean": 166.2,
+   "test_len_max": 486,
+   "test_lt_30": 11,
+   "test_lt_50": 20,
+   "test_rul_min": 6,
+   "test_rul_mean": 86.6,
+   "test_rul_max": 195,
+   "test_rul_gt_125": 67
+  }
+ ],
+ "fd001_sensor_rul_corr_unclipped": {
+  "s2": -0.606,
+  "s3": -0.585,
+  "s4": -0.679,
+  "s7": 0.657,
+  "s11": -0.696,
+  "s12": 0.672,
+  "s15": -0.643,
+  "s21": 0.636
+ },
+ "fd001_sensor_rul_corr_clipped125": {
+  "s2": -0.678,
+  "s3": -0.655,
+  "s4": -0.757,
+  "s7": 0.733,
+  "s8": -0.625,
+  "s9": -0.462,
+  "s11": -0.775,
+  "s12": 0.749,
+  "s13": -0.624,
+  "s14": -0.37,
+  "s15": -0.721,
+  "s17": -0.681,
+  "s20": 0.705,
+  "s21": 0.707
+ },
+ "fd002_conditions": {
+  "K1": {
+   "n": 8044,
+   "os1": 0.0,
+   "os2": 0.0,
+   "os3": 100.0
+  },
+  "K2": {
+   "n": 8096,
+   "os1": 10.0,
+   "os2": 0.25,
+   "os3": 100.0
+  },
+  "K3": {
+   "n": 8122,
+   "os1": 20.0,
+   "os2": 0.701,
+   "os3": 100.0
+  },
+  "K4": {
+   "n": 8002,
+   "os1": 25.0,
+   "os2": 0.621,
+   "os3": 60.0
+  },
+  "K5": {
+   "n": 8037,
+   "os1": 35.0,
+   "os2": 0.841,
+   "os3": 100.0
+  },
+  "K6": {
+   "n": 13458,
+   "os1": 42.0,
+   "os2": 0.84,
+   "os3": 100.0
+  }
+ },
+ "fd002_condition_norm_example": {
+  "unit": 112,
+  "sensor": "s2",
+  "corr_cycle_global": 0.0,
+  "corr_cycle_condition": 0.702
+ },
+ "dropped_sensor_variance": {
+  "FD001": {
+   "s1": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s5": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s6": {
+    "global_std": 0.0014,
+    "max_within_condition_std": 0.0014
+   },
+   "s10": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s16": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s18": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s19": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   }
+  },
+  "FD002": {
+   "s1": {
+    "global_std": 26.3897,
+    "max_within_condition_std": 0.0
+   },
+   "s5": {
+    "global_std": 3.6138,
+    "max_within_condition_std": 0.0
+   },
+   "s6": {
+    "global_std": 5.4318,
+    "max_within_condition_std": 0.0049
+   },
+   "s10": {
+    "global_std": 0.1275,
+    "max_within_condition_std": 0.0042
+   },
+   "s16": {
+    "global_std": 0.0047,
+    "max_within_condition_std": 0.0041
+   },
+   "s18": {
+    "global_std": 145.328,
+    "max_within_condition_std": 0.0
+   },
+   "s19": {
+    "global_std": 5.3641,
+    "max_within_condition_std": 0.0
+   }
+  },
+  "FD003": {
+   "s1": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s5": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s6": {
+    "global_std": 0.0181,
+    "max_within_condition_std": 0.0181
+   },
+   "s10": {
+    "global_std": 0.0035,
+    "max_within_condition_std": 0.0035
+   },
+   "s16": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s18": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   },
+   "s19": {
+    "global_std": 0.0,
+    "max_within_condition_std": 0.0
+   }
+  },
+  "FD004": {
+   "s1": {
+    "global_std": 26.4368,
+    "max_within_condition_std": 0.0
+   },
+   "s5": {
+    "global_std": 3.6229,
+    "max_within_condition_std": 0.0
+   },
+   "s6": {
+    "global_std": 5.444,
+    "max_within_condition_std": 0.0231
+   },
+   "s10": {
+    "global_std": 0.1277,
+    "max_within_condition_std": 0.007
+   },
+   "s16": {
+    "global_std": 0.0047,
+    "max_within_condition_std": 0.0037
+   },
+   "s18": {
+    "global_std": 145.4725,
+    "max_within_condition_std": 0.0
+   },
+   "s19": {
+    "global_std": 5.3694,
+    "max_within_condition_std": 0.0
+   }
+  }
+ },
+ "test_rul_max_any_cycle": {
+  "FD001": 340.0,
+  "FD002": 377.0,
+  "FD003": 483.0,
+  "FD004": 553.0
+ },
+ "settings_columns": [
+  "os1",
+  "os2",
+  "os3"
+ ]
+}
