@@ -341,17 +341,24 @@ gerekmez.
 Seminer ve önerideki tüm DOI'ler Crossref'te, DOI'siz künyeler Crossref/OpenAlex/arXiv aramasıyla
 kontrol edildi. Ayrıntı: `IP1_Literatur_Ozet_Tablosu.xlsx` → "Doğrulanamayan Kaynaklar" sayfası.
 
-**Bulunamayan / hatalı künyeler (tezde KULLANILMAYACAK):**
-- He ve ark. (2023) "ARMA-DSGCN", RESS 234, 109208 → böyle bir makale yok; DOI Lee ve Kramer (2023)
-  CVaR makalesine çıkıyor. KAYNAKLAR/"Dongjin Lee.pdf" bu yanlış makale. **Tez önerisinin
-  kaynakçasında da var → danışmana bildirilmeli.** Seminerdeki "FD001 RMSE 11,59 / Skor 191,05" kullanılamaz.
-- Lin ve Li (2022) RESS 226 108648 → DOI başka makale (Han ve ark. 2022).
-- Wu ve ark. (2021) IEEE TR 69(1) 401–412 → cilt/sayfa Wang, B. ve ark.'nın makalesiyle aynı; bulunamadı.
-  Seminer tablosundaki "RMSE 16,89 / Skor 732" kullanılamaz.
-- Zhu ve ark. (2023) MSSP 208 111009 → bulunamadı; gerçek çalışma Zhu, Chen ve Peng (2019) IEEE TIE.
-  Seminerdeki "CNN+GRU+SA RMSE 11,91" kullanılamaz.
-- Zhu, Y. ve ark. (2022) Appl. Sci. 12(11) 5380 → o makale numarası başka çalışmaya ait.
-- Meli ve Pasquarelli (2023), Shukla (2020) → bulunamadı. Öztürk (2024), Kim (2025) → metinde var, kaynakçada yok.
+**Künyesi hatalı ama çalışması bulunanlar (02.11.2026'da genişletilmiş aramayla):**
+- He ve ark. (2023): öneri/seminerdeki künye ("ARMA-DSGCN", rolling bearing, RESS 234, 109208,
+  yazarlar He/Zhao/Hu/Mao) hiçbir alanda doğru değil. DOI, Lee ve Kramer (2023) CVaR makalesine
+  çıkıyor ("Dongjin Lee.pdf" bu yanlış makale). Kastedilen çalışma büyük olasılıkla: **He, Y., Su, H.,
+  Zio, E., Peng, S., Fan, L., Yang, Z., Yang, Z. ve Zhang, J., 2023, A systematic method of RUL
+  estimation based on physics-informed graph neural networks with multisensor data, RESS 237, 109333**
+  (model ARMAGCN-GRU; seminerdeki "ARMA + GCN + GRU" açıklamasıyla uyumlu). Tez taslağına bu künyeyle
+  eklendi. Seminerdeki "FD001 RMSE 11,59 / Skor 191,05" tam metinden (üniversite VPN) doğrulanmalı.
+  **Öneri kaynakçasındaki hatalı künye için danışmana bilgi verilmeli.**
+- Lin ve Li (2022): doğrusu IEEE TII 18(10), 7274–7284 (RESS 226 değil).
+- Öztürk (2024): Büşra Öztürk, YL tezi, FSMVÜ; PDF TEZ klasöründe. Tez taslağı 2.4'e eklendi.
+
+**Hiçbir veritabanında bulunamayanlar (tezde KULLANILMAYACAK):**
+- Wu ve ark. (2021) IEEE TR 69(1) 401–412 → cilt/sayfa Wang, B. ve ark.'nınkiyle aynı. Seminer
+  tablosundaki "RMSE 16,89 / Skor 732" kullanılamaz.
+- Zhu ve ark. (2023) MSSP 208 111009 → gerçek çalışma Zhu, Chen ve Peng (2019) IEEE TIE; seminerdeki
+  "CNN+GRU+SA RMSE 11,91" kullanılamaz.
+- Zhu, Y. ve ark. (2022) Appl. Sci. 12(11) 5380; Meli ve Pasquarelli (2023); Shukla (2020); Kim (2025).
 
 **Düzeltilenler:** Chadha ve ark. (2022) → IEEE Access 10, 74244–74258 (seminerdeki INDIN DOI'si
 yanlış). Liao ve ark. → 2016 (2018 değil). Zhang, J. ve ark. DOI → 10.1016/j.ress.2021.108297.
