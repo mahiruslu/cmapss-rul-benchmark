@@ -43,7 +43,7 @@ geçerli**, ama gerekçesi alt veri setine göre farklı:
   setlerinden türetilmiş. Çok koşullu setlere doğrudan uygulanması ancak koşula göre
   normalizasyonla birlikte anlamlı hâle geliyor.
 
-Model girdisi: 14 sensör + 3 operasyonel ayar = 17 öznitelik.
+Model girdisi: **14 sensör** (karar 02.11.2026). Operasyonel ayarlar girdi değil; FD002/FD004'te yalnızca çalışma koşulunu bulmak için kullanılıyor. İP-3 baseline'ı 17 öznitelikle koşulmuştu (results/baseline/); 14 öznitelikli referans grid: results/baseline_14feat/.
 
 ### 1.3 Normalizasyon (kesin, öneriden sapma)
 
@@ -330,8 +330,8 @@ gerekmez.
 | Kısa test motorları | belirtilmemiş | Soldan edge padding | 1.4 | danışmana bildirilecek |
 | Test hedefi | belirtilmemiş | Resmi (kırpılmamış) RUL ana; kırpılmış ikincil | 1.5, 2.3 | karar verildi |
 | Validation oranı | belirtilmemiş | Motor bazlı %20, sabit tohum | 1.6 | karar verildi |
-| İstatistiksel test | 3 tohum üzerinden eşli t / Wilcoxon | Test motorları üzerinden eşleştirme önerildi | n = 3 ile Wilcoxon'da mümkün olan en küçük p = 0.25 (decisions.md §3.1) | **danışmanla konuşulacak** |
-| Model girdisi | 14 sensör + 3 ayar | Öneri: yalnızca 14 sensör | Tek koşullu setlerde ayarlar gürültü (2.5) | **HPO'dan önce danışmanla karar verilecek** |
+| İstatistiksel test | 3 tohum üzerinden eşli t / Wilcoxon | **Test motoru bazlı eşleştirilmiş Wilcoxon + Friedman/CD + Holm** (karar 02.11.2026); 3 tohum korunur | n = 3 ile Wilcoxon'da mümkün olan en küçük p = 0,25 | karar verildi; danışmana bildirilecek |
+| Model girdisi | 14 sensör + 3 ayar | **Yalnızca 14 sensör** (karar 02.11.2026) | Tek koşullu setlerde ayarlar gürültü (2.5) | karar verildi; danışmana bildirilecek |
 | Veri seti adresi | dashlink URL | NASA PCoE S3 aynası + SHA-256 | eski adres güncel değil | kaynakça güncellenecek |
 
 ---

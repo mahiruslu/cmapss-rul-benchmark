@@ -2,7 +2,7 @@
 root: data/raw
 window: 30              # sensitivity: [20, 30, 40, 50]
 rul_early: 125          # sensitivity: [100, 125, 130]
-include_settings: true  # 3 operational settings + 14 sensors = 17 features
+include_settings: false # 14 sensors only (decided 2026-11-02, see docs/decisions.md §6.2)
 condition_norm: true    # per-operating-condition Z-score (k=6 for FD002/FD004)
 # Test target: always the official, unclipped RUL (primary). Clipped@rul_early is logged as secondary.
 split:

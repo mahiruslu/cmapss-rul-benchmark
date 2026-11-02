@@ -201,3 +201,18 @@ are neutral.
   He et al. 2023 "ARMA-DSGCN", which is in the proposal). Only verified sources are cited in the
   thesis draft. Details: `docs/tez-notlari.md` §6.
 - Still blocking WP-4: decision on 17 vs 14 input features (§6.2) and the statistical test plan (§3.1).
+
+## 8. Decisions taken 2026-11-02 (advisor-facing items resolved by the student)
+
+- **Input features: 14 sensors only** (`include_settings: false`). The 3 operational settings are
+  no longer model inputs; in FD002/FD004 they are still used to find the operating condition for
+  condition-wise normalization. Rationale: §6.2. Deviation from the proposal (17 features).
+  Default-architecture parameter counts with 14 inputs: CNN 48,129; LSTM 55,873; Bi-LSTM 144,449;
+  GRU 42,433; TCN 24,673; CNN-LSTM 34,753; Transformer 70,017.
+  The WP-3 grid in `results/baseline/` used 17 features and is kept as the documented WP-3 result;
+  the 14-feature reference grid is `results/baseline_14feat/` (`scripts/run_baseline_grid.py`).
+- **Statistical testing: engine-paired.** For each subset, per-engine absolute test errors
+  (seed-averaged) are compared between architectures with the paired Wilcoxon signed-rank test
+  (n = 100/259/100/248), Friedman test + critical-difference diagram over engines as blocks, Holm
+  correction for the 21 pairwise comparisons. Seed mean ± std reported separately. 3 seeds kept.
+  Per-engine predictions are already stored in every run JSON (`test_units`, `test_pred`).
