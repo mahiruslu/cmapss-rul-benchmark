@@ -17,7 +17,10 @@ def set_seed(seed: int) -> None:
 
 
 def get_device() -> torch.device:
-    """CUDA (Colab/HPC) > MPS (Apple Silicon) > CPU."""
+    """CUDA (Colab/HPC) > MPS (Apple Silicon) > CPU. Override with RULBENCH_DEVICE=cpu|mps|cuda."""
+    forced = os.environ.get("RULBENCH_DEVICE")
+    if forced:
+        return torch.device(forced)
     if torch.cuda.is_available():
         return torch.device("cuda")
     if torch.backends.mps.is_available():

@@ -46,15 +46,17 @@ def fit(
     model: nn.Module,
     X_train: np.ndarray,
     y_train: np.ndarray,
-    X_val: np.ndarray,
-    y_val: np.ndarray,
+    X_val: np.ndarray | None,
+    y_val: np.ndarray | None,
     cfg: TrainConfig,
     device: torch.device,
     on_epoch=None,
 ) -> TrainResult:
     """MSE training with Adam; keeps the weights with the best validation RMSE.
 
-    `on_epoch(epoch, val_rmse)` is an optional hook (Optuna pruning); it may raise to stop.
+    With X_val=None (final retraining on train+val) it trains exactly cfg.max_epochs epochs and
+    keeps the last weights. `on_epoch(epoch, val_rmse)` is an optional hook (Optuna pruning);
+    it may raise to stop.
     """
     model.to(device)
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
@@ -76,8 +78,14 @@ def fit(
             loss.backward()
             opt.step()
             total += loss.item() * len(idx)
+        train_rmse = (total / len(perm)) ** 0.5
+        if X_val is None:
+            history.append({"epoch": epoch, "train_rmse": train_rmse, "val_rmse": float("nan")})
+            continue
         val = rmse(y_val, predict(model, X_val, device))
-        history.append({"epoch": epoch, "train_rmse": (total / len(perm)) ** 0.5, "val_rmse": val})
+        history.append({"epoch": epoch, "train_rmse": train_rmse, "val_rmse": val})
+        if not np.isfinite(val):
+            raise FloatingPointError(f"non-finite validation RMSE at epoch {epoch}")
         if val < best[0]:
             best = (val, epoch, copy.deepcopy(model.state_dict()))
         if on_epoch is not None:
@@ -85,6 +93,8 @@ def fit(
         if epoch - best[1] >= cfg.patience:
             break
 
+    if X_val is None:
+        return TrainResult(float("nan"), epoch, epoch, time.perf_counter() - t0, history)
     model.load_state_dict(best[2])
     return TrainResult(best[0], best[1], epoch, time.perf_counter() - t0, history)
 

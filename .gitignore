@@ -27,3 +27,4 @@ optuna*.db
 *.sqlite
 mlflow.db
 results/*.log
+results/hpo/db/

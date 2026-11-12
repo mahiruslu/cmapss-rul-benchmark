@@ -103,7 +103,7 @@ class ConditionNormalizer:
 
     def conditions(self, df: pd.DataFrame) -> np.ndarray:
         """Operating-condition index (0..n_conditions-1) of every row."""
-        if self.n_conditions == 1:
+        if self.n_conditions == 1 or len(df) == 0:
             return np.zeros(len(df), dtype=int)
         assert self.kmeans is not None, "call fit() first"
         return self.kmeans.predict(df[SETTINGS].to_numpy())
@@ -150,6 +150,12 @@ def make_windows(
         xs.append(view[idx - window + 1].transpose(0, 2, 1))
         ys.append(r[idx])
         us.append(np.full(len(idx), unit))
+    if not xs:  # e.g. empty validation set when retraining on all training engines
+        return (
+            np.empty((0, window, len(features)), np.float32),
+            np.empty(0, np.float32),
+            np.empty(0, int),
+        )
     return np.concatenate(xs), np.concatenate(ys), np.concatenate(us)
 
 
