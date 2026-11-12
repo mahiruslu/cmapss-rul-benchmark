@@ -30,3 +30,4 @@ results/*.log
 results/hpo/db/
 results/hpo/claims/
 results/hpo/claims/
+results/**/*.log
