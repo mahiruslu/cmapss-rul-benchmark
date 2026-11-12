@@ -14,10 +14,11 @@ rows = []
 for db in sorted(DB.glob("*.db")):
     name = db.stem
     st = optuna.load_study(study_name=name, storage=f"sqlite:///{db}")
-    c = {k: sum(t.state.name == k for t in st.trials) for k in total}
+    live = [t for t in st.trials if not t.user_attrs.get("stale")]
+    c = {k: sum(t.state.name == k for t in live) for k in total}
     for k in total:
         total[k] += c[k]
-    best = min((t.value for t in st.trials if t.state.name == "COMPLETE"), default=float("nan"))
+    best = min((t.value for t in live if t.state.name == "COMPLETE"), default=float("nan"))
     rows.append((name, c, best))
 for name, c, best in rows:
     done = c["COMPLETE"] + c["PRUNED"] + c["FAIL"]

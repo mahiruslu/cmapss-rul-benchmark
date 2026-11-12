@@ -1,9 +1,12 @@
-"""Combined WP-1..WP-3 progress report for the advisor (Turkish, .docx).
+"""Combined WP-1..WP-4 progress report for the advisor (Turkish, .docx).
 
 Usage: uv run --with python-docx python tools/build_ip_report.py [output.docx]
-Numbers come from results/ (baseline grids) so the report stays in sync with the experiments.
+Numbers come from results/ (baseline grids, HPO, final runs) so the report stays in sync with the
+experiments. The WP-4 section reports progress while the search is running and results once done.
 """
 
+import datetime
+import json
 import sys
 from pathlib import Path
 
@@ -15,9 +18,9 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
 TEZ = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Docs/YL/TEZ"
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else TEZ / "IP1-3_Ilerleme_Raporu.docx"
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else TEZ / "IP1-4_Ilerleme_Raporu.docx"
 FONT = "Times New Roman"
-DATE = "12.11.2026"
+DATE = datetime.date.today().strftime("%d.%m.%Y")
 TITLE = (
     "Derin Öğrenme Mimarilerinin C-MAPSS Veri Seti Üzerinde Kalan Faydalı Ömür Tahmini için "
     "Karşılaştırmalı Analizi"
@@ -37,6 +40,29 @@ SUBSETS = ["FD001", "FD002", "FD003", "FD004"]
 
 g17 = pd.read_csv("results/baseline/grid.csv")
 g14 = pd.read_csv("results/baseline_14feat/grid.csv")
+
+# ---- WP-4 state
+HPO = Path("results/hpo")
+best_cfg = {}
+for m in ORDER:
+    for s_ in SUBSETS:
+        bp = HPO / "best" / f"{m}_{s_}.json"
+        if bp.exists():
+            best_cfg[(m, s_)] = json.loads(bp.read_text())
+hpo_trials = 0
+for db in sorted((HPO / "db").glob("*.db")):  # live progress, also for studies still running
+    import optuna
+
+    from rulbench.hpo import finished_trials
+
+    optuna.logging.set_verbosity(optuna.logging.ERROR)
+    hpo_trials += finished_trials(optuna.load_study(study_name=db.stem, storage=f"sqlite:///{db}"))
+hpo_done = len(best_cfg) == 28 and all(b.get("n_trials", 0) >= 50 for b in best_cfg.values())
+fin_path = Path("results/final/grid.csv")
+fin = pd.read_csv(fin_path) if fin_path.exists() else None
+n_final = 0 if fin is None else len(fin)
+WP4_DONE = hpo_done and n_final >= 84
+hpo_sum = pd.read_csv(HPO / "summary.csv") if (HPO / "summary.csv").exists() else None
 
 
 def tr(x, nd=2):
@@ -146,7 +172,7 @@ for line, size in (
     ("T.C. SELÇUK ÜNİVERSİTESİ – FEN BİLİMLERİ ENSTİTÜSÜ", 11),
     ("Bilgisayar Mühendisliği Anabilim Dalı", 11),
     ("TEZ ÇALIŞMASI İLERLEME RAPORU", 13),
-    ("İş Paketleri İP-1, İP-2 ve İP-3", 12),
+    ("İş Paketleri İP-1 – İP-4", 12),
 ):
     p = d.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -156,8 +182,8 @@ info = [
     ("Öğrenci", "Muammer Mahir USLU (248273001013)"),
     ("Danışman", "Doç. Dr. Ahmet Cevahir ÇINAR"),
     ("Tez başlığı", TITLE),
-    ("Kapsanan iş paketleri", "İP-1 (1. ay), İP-2 (2. ay), İP-3 (3.–4. aylar)"),
-    ("Öneriye göre planlanan dönem", "Haziran – Eylül 2026"),
+    ("Kapsanan iş paketleri", "İP-1 (1. ay), İP-2 (2. ay), İP-3 (3.–4. aylar), İP-4 (5.–8. aylar)"),
+    ("Öneriye göre planlanan dönem", "Haziran 2026 – Ocak 2027"),
     ("Rapor tarihi", DATE),
     ("Kod ve deney kayıtları", REPO),
 ]
@@ -202,17 +228,25 @@ table(
         [
             "İP-4 Hiperparametre optimizasyonu ve nihai eğitimler",
             "Ekim 2026 – Ocak 2027",
-            "Gecikmeli",
-            "Ön kararlar verildi (Bölüm 5); HPO modülü sıradaki iş",
+            "Tamamlandı" if WP4_DONE else "Kısmen (devam ediyor)",
+            (
+                f"{hpo_trials} HPO denemesi, {n_final} nihai eğitim; en iyi yapılandırmalar, sonuç matrisi ve şekiller"
+                if WP4_DONE
+                else f"HPO sürüyor: {hpo_trials}/1.400 deneme, {n_final}/84 nihai eğitim"
+            ),
         ],
     ],
     widths=[4.5, 2.6, 2.2, 6.7],
     status_col=2,
 )
 para(
-    "İP-1, İP-2 ve İP-3'ün öneride tanımlanan tüm çıktıları tamamlanmıştır. Ancak kodlama ve deney çalışmalarının "
-    "büyük kısmı Eylül sonu–Kasım başında yapıldığından bu iş paketleri planlanandan geç kapanmıştır. Takvim "
-    "durumu ve telafi planı Bölüm 7'de verilmiştir."
+    (
+        "İP-1–İP-4'ün öneride tanımlanan tüm çıktıları tamamlanmıştır. "
+        if WP4_DONE
+        else "İP-1, İP-2 ve İP-3'ün öneride tanımlanan tüm çıktıları tamamlanmış, İP-4 sürmektedir. "
+    )
+    + "Kodlama ve deney çalışmalarının büyük kısmı Eylül sonu–Kasım arasında yapıldığından iş paketleri "
+    "planlanandan geç kapanmıştır. Takvim durumu Bölüm 8'de verilmiştir."
 )
 
 # ------------------------------------------------------------------ WP-1
@@ -230,14 +264,14 @@ table(
             "En az 40 birincil kaynağın incelenip karşılaştırmalı tabloda özetlenmesi",
             "Tamamlandı",
             "61 kaynak (43 birincil çalışma, 33'ü C-MAPSS). 18'inin tam metni, 31'inin özeti incelendi; 12'si seminerden "
-            "aktarıldı. Tüm künyeler Crossref/OpenAlex/arXiv kayıtlarıyla doğrulandı (Bölüm 6).",
+            "aktarıldı. Tüm künyeler Crossref/OpenAlex/arXiv kayıtlarıyla doğrulandı (Bölüm 7).",
         ],
         [
             "Z-skor, kayan pencere (W = 30) ve parçalı-doğrusal RUL (125) içeren ön işleme hattının FD001–FD004 üzerinde "
             "uçtan uca çalışması",
             "Tamamlandı",
             "Hat dört alt veri setinde çalışıyor ve birim testlerle doğrulandı. FD002/FD004 için koşula göre normalizasyon "
-            "eklendi (Bölüm 5).",
+            "eklendi (Bölüm 6).",
         ],
         [
             "Git deposu ve konfigürasyon yönetim altyapısının hazır olması",
@@ -484,8 +518,216 @@ table(
     widths=[6.5, 9.5],
 )
 
+# ------------------------------------------------------------------ WP-4
+h("5. İP-4 – Hiperparametre Optimizasyonu ve Nihai Eğitimler", size=12.5, before=12)
+para(
+    "Her mimari × alt veri seti için eşit bütçeli Bayesyen (TPE) hiperparametre optimizasyonu; en iyi "
+    "yapılandırmalarla çoklu tohum altında nihai eğitimler; ortalama ve standart sapma temelli sonuçların elde "
+    "edilmesi.",
+    bold_prefix="Hedef: ",
+)
+table(
+    ["Öneride tanımlanan başarı ölçütü", "Durum", "Kanıt / açıklama"],
+    [
+        [
+            "Mimari başına 50 deneme × 7 mimari × 4 alt veri seti = 1.400 HPO denemesinin tamamlanması",
+            "Tamamlandı" if hpo_done else "Kısmen",
+            f"{hpo_trials} deneme tamamlandı ({len(best_cfg)}/28 çalışma). Kesintiye uğrayan denemeler bütçeye "
+            "sayılmadı.",
+        ],
+        [
+            "Her mimari × alt veri seti için en az 3 tohumla nihai eğitimler (≥ 84 çalışma)",
+            "Tamamlandı" if n_final >= 84 else ("Kısmen" if n_final else "Bekliyor"),
+            f"{n_final} nihai eğitim. Her biri eğitim + validation motorlarının tamamıyla, HPO'da bulunan en iyi "
+            "epoch sayısı kadar eğitilip test setinde bir kez değerlendirildi.",
+        ],
+        [
+            "Tüm sonuçların merkezi bir deney izleme sisteminde kayıt altına alınması",
+            "Tamamlandı" if WP4_DONE else "Kısmen",
+            "HPO denemeleri Optuna veritabanında (çalışma başına bir SQLite dosyası) ve CSV olarak; nihai "
+            "eğitimler MLflow'da ve JSON kayıtlarında (motor bazlı test tahminleri dahil).",
+        ],
+    ],
+    widths=[6.0, 2.3, 7.7],
+    status_col=1,
+)
+para("", bold_prefix="Optimizasyon protokolü")
+bullets(
+    [
+        (
+            "Örnekleyici ve bütçe: ",
+            "Optuna TPE (tohum 0), her mimari × alt veri seti için 50 deneme. Medyan "
+            "budayıcı ilk 5 denemeden sonra devreye girer ve 10. epoch'tan itibaren medyanın gerisinde kalan denemeleri "
+            "keser; bütçe (deneme sayısı) değişmez, yalnızca süre kısalır.",
+        ),
+        (
+            "Amaç fonksiyonu: ",
+            "Sabit motor bazlı validation setinde en iyi RMSE; en fazla 100 epoch, 15 epoch "
+            "sabırla erken durdurma. Test verisi HPO sırasında hiç kullanılmadı.",
+        ),
+        (
+            "Ortak arama uzayı: ",
+            "öğrenme oranı log-üniform [10⁻⁵, 10⁻²], yığın boyutu {32, 64, 128, 256}, dropout "
+            "[0, 0,5], L2 log-üniform [10⁻⁶, 10⁻²].",
+        ),
+        (
+            "Mimariye özgü uzay: ",
+            "CNN: kanal {32, 64, 128}, katman 1–4, çekirdek {3, 5, 7}. LSTM/Bi-LSTM/GRU: gizli "
+            "birim {32, 64, 128}, katman 1–3. TCN: kanal {16, 32, 64}, seviye 3–5, çekirdek {2, 3, 5}. CNN-LSTM: kanal "
+            "{16, 32, 64}, evrişim katmanı 1–3, çekirdek {3, 5}, LSTM birimi {32, 64, 128}, LSTM katmanı 1–2. "
+            "Transformer: d_model {32, 64, 128}, başlık {2, 4, 8}, katman 1–4, ileri besleme {64, 128, 256}.",
+        ),
+        (
+            "Nihai eğitim: ",
+            "En iyi yapılandırma, öneride belirtildiği gibi eğitim ve validation motorlarının "
+            "birleşimiyle, HPO'da en iyi validation hatasının görüldüğü epoch sayısı kadar 3 tohumla (0, 1, 2) yeniden "
+            "eğitildi.",
+        ),
+    ]
+)
+if hpo_sum is not None and len(hpo_sum):
+    bv = hpo_sum.pivot(index="model", columns="subset", values="best_val_rmse").reindex(ORDER)
+    para("En iyi validation RMSE (HPO sonucu):", italic=True, size=10)
+    table(
+        ["Mimari", *SUBSETS],
+        [
+            [
+                NAMES[m],
+                *[
+                    (tr(bv.loc[m, s_]) if s_ in bv.columns and pd.notna(bv.loc[m, s_]) else "–")
+                    for s_ in SUBSETS
+                ],
+            ]
+            for m in ORDER
+        ],
+        widths=[3.2, 3.2, 3.2, 3.2, 3.2],
+    )
+    prun = hpo_sum.pruned.sum() / max(1, hpo_sum[["complete", "pruned", "fail"]].sum().sum())
+    para(
+        f"Denemelerin %{100 * prun:.0f}'i budayıcı tarafından erken kesildi. Toplam HPO hesaplama süresi "
+        f"yaklaşık {tr(hpo_sum.hpo_hours.sum(), 1)} saattir (Apple M4; 3 GPU + 1 CPU işçisi paralel)."
+    )
+if fin is not None and n_final:
+    mean = fin.pivot_table(
+        index="model", columns="subset", values="test_rmse", aggfunc="mean"
+    ).reindex(ORDER)
+    std = fin.pivot_table(
+        index="model", columns="subset", values="test_rmse", aggfunc="std"
+    ).reindex(ORDER)
+    para(
+        "Nihai test RMSE (resmi, kırpılmamış hedef; 3 tohum ortalaması ± standart sapma, 14 öznitelik):",
+        italic=True,
+        size=10,
+    )
+    table(
+        ["Mimari", *SUBSETS],
+        [
+            [
+                NAMES[m],
+                *[
+                    (
+                        f"{tr(mean.loc[m, s_])} ± {tr(std.loc[m, s_])}"
+                        if s_ in mean.columns and pd.notna(mean.loc[m, s_])
+                        else "–"
+                    )
+                    for s_ in SUBSETS
+                ],
+            ]
+            for m in ORDER
+        ],
+        widths=[3.0, 3.25, 3.25, 3.25, 3.25],
+    )
+    sc = fin.pivot_table(
+        index="model", columns="subset", values="test_score", aggfunc="mean"
+    ).reindex(ORDER)
+    cl = fin.pivot_table(
+        index="model", columns="subset", values="test_clipped_rmse", aggfunc="mean"
+    ).reindex(ORDER)
+    para(
+        "PHM08 Skor (resmi hedef, 3 tohum ortalaması) ve 125'te kırpılmış hedefle RMSE (literatür karşılaştırması "
+        "için):",
+        italic=True,
+        size=10,
+    )
+    table(
+        ["Mimari", *[f"Skor {x}" for x in SUBSETS], *[f"Kırp. {x}" for x in SUBSETS]],
+        [
+            [
+                NAMES[m],
+                *[
+                    (tr(sc.loc[m, s_], 0) if s_ in sc.columns and pd.notna(sc.loc[m, s_]) else "–")
+                    for s_ in SUBSETS
+                ],
+                *[
+                    (tr(cl.loc[m, s_]) if s_ in cl.columns and pd.notna(cl.loc[m, s_]) else "–")
+                    for s_ in SUBSETS
+                ],
+            ]
+            for m in ORDER
+        ],
+        size=8,
+    )
+    base = piv(g14, "test_rmse")
+    findings = []
+    for s_ in SUBSETS:
+        if s_ in mean.columns and mean[s_].notna().all():
+            col = mean[s_].sort_values()
+            m1, m2 = col.index[0], col.index[1]
+            findings.append(
+                f"{s_}: en düşük ortalama RMSE {NAMES[m1]} ({tr(col.iloc[0])} ± {tr(std.loc[m1, s_])}), "
+                f"ikinci {NAMES[m2]} ({tr(col.iloc[1])} ± {tr(std.loc[m2, s_])})."
+            )
+    if findings:
+        para("", bold_prefix="Bulgular")
+        bullets(findings)
+    if mean.notna().all().all():
+        gain = base - mean
+        para(
+            f"HPO, varsayılan ayarlara göre test RMSE'sini mimari ve alt veri seti ortalamasında "
+            f"{tr(gain.values.mean())} çevrim değiştirdi (en büyük iyileşme: "
+            f"{NAMES[gain.mean(axis=1).idxmax()]}, ortalama {tr(gain.mean(axis=1).max())}). Sıralamaların "
+            "istatistiksel olarak anlamlı olup olmadığı İP-5'te test motoru bazlı eşleştirilmiş testlerle "
+            "sınanacaktır; yukarıdaki sıralama tek başına bir üstünlük iddiası değildir."
+        )
+    fig_dir = Path("results/figures/wp4")
+    for fname, cap in (
+        ("sekil_nihai_test_rmse.png", "Nihai test RMSE (3 tohum ortalaması ± std)."),
+        ("sekil_hpo_yakinsama.png", "HPO yakınsaması: denemeler boyunca en iyi validation RMSE."),
+        ("sekil_dogruluk_maliyet.png", "Doğruluk–çıkarım gecikmesi ilişkisi."),
+    ):
+        if (fig_dir / fname).exists():
+            d.add_picture(str(fig_dir / fname), width=Cm(16))
+            d.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+            para(cap, italic=True, size=9)
+else:
+    para(
+        "İP-4 sürmektedir. Yukarıdaki sayılar rapor üretildiği andaki ilerlemeyi göstermektedir; nihai sonuçlar "
+        "çalışma tamamlandığında bu bölüme eklenecektir.",
+        italic=True,
+    )
+table(
+    ["Öneride tanımlanan çıktı", "Dosya / konum"],
+    [
+        [
+            "(1) HPO arama logları ve en iyi konfigürasyon dosyaları",
+            "results/hpo/trials/*.csv, results/hpo/best/*.json, "
+            "results/hpo/summary.csv; Optuna veritabanları results/hpo/db/",
+        ],
+        ["(2) Nihai eğitim checkpoint'leri", "checkpoints/final/*.pt"],
+        [
+            "(3) Mimari × alt veri seti × tohum sonuç matrisi",
+            "results/final/grid.csv, summary.csv, matrix_*.csv",
+        ],
+        [
+            "(4) Deney izleme panosu / rapor çıktıları",
+            'MLflow (deney "final"), results/figures/wp4/, bu rapor',
+        ],
+    ],
+    widths=[6.5, 9.5],
+)
+
 # ------------------------------------------------------------------ decisions
-h("5. Öneriden sapmalar ve verilen yöntem kararları", size=12.5, before=12)
+h("6. Öneriden sapmalar ve verilen yöntem kararları", size=12.5, before=12)
 para(
     "Aşağıdaki kararlar İP-1–İP-3 sırasında veriye dayanarak verilmiş ve uygulanmıştır. Öneri metninden ayrıldıkları "
     "veya önerinin açık bıraktığı noktaları tamamladıkları için danışmanın bilgisine ve onayına sunulmaktadır."
@@ -537,7 +779,7 @@ table(
 )
 
 # ------------------------------------------------------------------ references
-h("6. Kaynakça doğrulaması", size=12.5, before=12)
+h("7. Kaynakça doğrulaması", size=12.5, before=12)
 para(
     "Seminer ve önerideki tüm künyeler Crossref, OpenAlex ve arXiv kayıtlarıyla tek tek kontrol edilmiştir. Tez "
     "taslağında yalnızca doğrulanan kaynaklara atıf yapılmıştır."
@@ -570,36 +812,44 @@ bullets(
 )
 
 # ------------------------------------------------------------------ schedule
-h("7. Takvim durumu", size=12.5, before=12)
+h("8. Takvim durumu", size=12.5, before=12)
 para(
-    "Öneri takvimine göre İP-3 Eylül sonunda tamamlanmalı ve İP-4 (5.–8. aylar, Ekim 2026 – Ocak 2027) Ekim'de "
-    "başlamalıydı. İP-1–İP-3 çıktıları Ekim–Kasım aylarında tamamlanabildiği için İP-4 yaklaşık altı hafta gecikmeyle "
-    "başlamaktadır. HPO'nun hesaplama yükü sınırlıdır: varsayılan yapılandırmalarla bir eğitim 10–80 saniye "
-    "sürmektedir ve umut vaat etmeyen denemeler budayıcıyla erken kesilecektir. Bu nedenle 1.400 denemenin İP-4'e "
-    "ayrılan süre içinde tamamlanması ve gecikmenin İP-4 sonunda kapatılması öngörülmektedir."
+    "Öneri takvimine göre İP-4, 5.–8. aylarda (Ekim 2026 – Ocak 2027) yürütülecekti. İP-1–İP-3 Ekim–Kasım aylarında "
+    "kapandığı için İP-4 Kasım ortasında başlamıştır. "
+    + (
+        "Hiperparametre araması ve nihai eğitimler, paralel çalıştırma sayesinde İP-4'e ayrılan sürenin içinde "
+        "tamamlanmıştır; böylece önceki iş paketlerindeki gecikme kapanmış ve İP-5'e (istatistiksel karşılaştırma) "
+        "takvimin önünde geçilmiştir."
+        if WP4_DONE
+        else "Hiperparametre araması 3 GPU + 1 CPU işçisiyle paralel yürütülmekte olup saatte yaklaşık 90 deneme "
+        "tamamlanmaktadır; 1.400 denemenin İP-4'e ayrılan sürenin çok içinde bitmesi beklenmektedir."
+    )
 )
 
 # ------------------------------------------------------------------ advisor items + next steps
-h("8. Danışman görüşü beklenen konular", size=12.5, before=12)
+h("9. Danışman görüşü beklenen konular", size=12.5, before=12)
 bullets(
     [
-        "Bölüm 5'teki yöntem kararlarının (özellikle koşula göre normalizasyon, 14 öznitelik ve test motoru bazlı "
+        "Bölüm 6'daki yöntem kararlarının (özellikle koşula göre normalizasyon, 14 öznitelik ve test motoru bazlı "
         "istatistiksel test) onaylanması.",
         "Onaylı tez önerisindeki hatalı He ve ark. (2023) künyesi için bir düzeltme işlemi gerekip gerekmediği.",
-        "İP-4 için GPU kaynağı (üniversite HPC veya bulut) imkânı.",
+        "İP-4 sonuçlarının ve nihai eğitim protokolünün (eğitim + validation ile, HPO'daki en iyi epoch sayısı kadar yeniden eğitim) değerlendirilmesi.",
     ]
 )
-h("9. Sonraki adımlar (İP-4)", size=12.5, before=12)
+h("10. Sonraki adımlar" + (" (İP-5)" if WP4_DONE else " (İP-4 / İP-5)"), size=12.5, before=12)
 bullets(
-    [
-        "Optuna TPE ve medyan budayıcı ile HPO modülü; mimariye özgü arama uzaylarının kesinleştirilmesi.",
-        "7 × 4 × 50 = 1.400 HPO denemesi; en iyi yapılandırmalarla 3 tohumlu 84 nihai eğitim.",
-        "Tez taslağı Bölüm 4'ün 14 öznitelikli sonuçlarla güncellenmesi; 17/14 öznitelik karşılaştırmasının ablasyon "
-        "olarak eklenmesi.",
+    ([] if WP4_DONE else ["HPO'nun ve 84 nihai eğitimin tamamlanması."])
+    + [
+        "Test motoru bazlı eşleştirilmiş Wilcoxon testleri, Friedman testi, kritik fark diyagramları ve Holm "
+        "düzeltmesi; etki büyüklükleri ve güven aralıkları.",
+        "Doğruluk–hesaplama maliyeti Pareto analizi.",
+        "Ablasyonlar: koşula göre normalizasyon (A1) ve 17/14 öznitelik (A5) en iyi yapılandırmalarla; pencere "
+        "uzunluğu (A3) ve RUL_early (A4) duyarlılık analizleri.",
+        "Tez taslağı Bölüm 4'ün nihai sonuçlarla yeniden yazılması.",
     ]
 )
 
-d.core_properties.title = "İP-1–İP-3 İlerleme Raporu"
+d.core_properties.title = "İP-1–İP-4 İlerleme Raporu"
 d.core_properties.author = "Muammer Mahir USLU"
 d.save(OUT)
 print(OUT)
