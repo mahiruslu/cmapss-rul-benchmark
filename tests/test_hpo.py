@@ -58,3 +58,25 @@ def test_fit_without_validation_trains_fixed_epochs():
         torch.device("cpu"),
     )
     assert res.epochs_run == 3 and len(res.history) == 3
+
+
+def test_claims_are_exclusive(tmp_path):
+    from rulbench.hpo import claim, release
+
+    assert claim("gru", "FD001", tmp_path)
+    assert not claim("gru", "FD001", tmp_path)
+    release("gru", "FD001", tmp_path)
+    assert claim("gru", "FD001", tmp_path)
+
+
+def test_stale_running_trials_do_not_use_budget(tmp_path):
+    from rulbench.hpo import close_stale_trials, finished_trials, make_study
+
+    st = make_study("gru", "FD001", tmp_path)
+    st.ask()  # left RUNNING, as after a killed worker
+    t = st.ask()
+    st.tell(t, 1.0)
+    assert finished_trials(st) == 1
+    assert close_stale_trials(st) == 1
+    assert finished_trials(st) == 1
+    assert sum(x.state.name == "FAIL" for x in st.trials) == 1

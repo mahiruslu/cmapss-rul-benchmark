@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -116,12 +117,43 @@ def make_study(model: str, subset: str, root: Path = HPO_DIR) -> optuna.Study:
 
 
 def finished_trials(study: optuna.Study) -> int:
+    """Trials that count towards the budget (stale, interrupted trials do not)."""
     done = {
         optuna.trial.TrialState.COMPLETE,
         optuna.trial.TrialState.PRUNED,
         optuna.trial.TrialState.FAIL,
     }
-    return sum(t.state in done for t in study.trials)
+    return sum(t.state in done and not t.user_attrs.get("stale") for t in study.trials)
+
+
+def close_stale_trials(study: optuna.Study) -> int:
+    """Mark trials left RUNNING by an interrupted worker as FAIL (excluded from the budget).
+
+    Safe because a study is only ever run by the single worker holding its claim file.
+    """
+    n = 0
+    for t in study.get_trials(deepcopy=False, states=(optuna.trial.TrialState.RUNNING,)):
+        study._storage.set_trial_user_attr(t._trial_id, "stale", True)
+        study._storage.set_trial_state_values(t._trial_id, optuna.trial.TrialState.FAIL)
+        n += 1
+    return n
+
+
+def claim(model: str, subset: str, root: Path = HPO_DIR) -> bool:
+    """Atomically claim a study for this worker (dynamic work queue across processes)."""
+    d = root / "claims"
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(d / f"{study_name(model, subset)}.lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    os.write(fd, f"{os.getpid()}\n".encode())
+    os.close(fd)
+    return True
+
+
+def release(model: str, subset: str, root: Path = HPO_DIR) -> None:
+    (root / "claims" / f"{study_name(model, subset)}.lock").unlink(missing_ok=True)
 
 
 def objective_factory(
@@ -194,6 +226,7 @@ def run_study(
     """Run (or resume) one study until it has n_trials finished trials."""
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = make_study(model, subset, root)
+    close_stale_trials(study)
     todo = n_trials - finished_trials(study)
     if todo > 0:
         data = prepare_subset(subset, load_data_config())
@@ -223,7 +256,7 @@ def export_study(study: optuna.Study, root: Path = HPO_DIR) -> dict:
         "params": best.params,
         "best_epoch": best.user_attrs.get("best_epoch"),
         "params_count": best.user_attrs.get("params_count"),
-        "n_trials": len(study.trials),
+        "n_trials": finished_trials(study),
         "n_complete": len(complete),
         "n_pruned": sum(t.state == optuna.trial.TrialState.PRUNED for t in study.trials),
     }
