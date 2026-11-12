@@ -80,3 +80,26 @@ def test_stale_running_trials_do_not_use_budget(tmp_path):
     assert close_stale_trials(st) == 1
     assert finished_trials(st) == 1
     assert sum(x.state.name == "FAIL" for x in st.trials) == 1
+
+
+def test_out_of_memory_is_not_counted_and_stops_worker(monkeypatch, tmp_path):
+    import rulbench.hpo as hpo
+
+    raw = RawSubset(
+        "FD001",
+        toy_frame({i: 160 for i in range(1, 9)}),
+        toy_frame({i: 40 for i in range(1, 3)}, seed=9),
+        np.array([10.0, 20.0]),
+    )
+    tr_u, va_u = split_units(raw.train["unit"].unique(), 0.25, seed=0)
+    data = prepare(raw, tr_u, va_u, window=30, include_settings=False)
+
+    def oom(*a, **k):
+        raise RuntimeError("MPS backend out of memory (MPS allocated: 1 GiB)")
+
+    monkeypatch.setattr(hpo, "fit", oom)
+    st = hpo.make_study("gru", "FD001", tmp_path)
+    obj = hpo.objective_factory("gru", data, 2, 2, torch.device("cpu"), log_mlflow=False)
+    with pytest.raises(hpo.WorkerResourceError):
+        st.optimize(obj, n_trials=1)
+    assert hpo.finished_trials(st) == 0  # the failed trial does not use the budget

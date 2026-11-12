@@ -1,0 +1,18 @@
+{
+ "study": "lstm_FD001",
+ "best_trial": 4,
+ "best_val_rmse": 12.39389208454277,
+ "params": {
+  "lr": 0.001000691351354557,
+  "batch_size": 32,
+  "dropout": 0.1818553854713113,
+  "weight_decay": 0.00019089171584870895,
+  "hidden_size": 64,
+  "num_layers": 1
+ },
+ "best_epoch": 8,
+ "params_count": 22593,
+ "n_trials": 50,
+ "n_complete": 34,
+ "n_pruned": 16
+}

@@ -1,0 +1,21 @@
+{
+ "study": "cnn_lstm_FD001",
+ "best_trial": 41,
+ "best_val_rmse": 13.180016482053313,
+ "params": {
+  "lr": 0.0036295562952204877,
+  "batch_size": 128,
+  "dropout": 0.2546298757861921,
+  "weight_decay": 0.003204707203068666,
+  "channels": 32,
+  "n_conv_layers": 1,
+  "kernel_size": 3,
+  "hidden_size": 64,
+  "num_layers": 2
+ },
+ "best_epoch": 8,
+ "params_count": 61921,
+ "n_trials": 50,
+ "n_complete": 34,
+ "n_pruned": 16
+}

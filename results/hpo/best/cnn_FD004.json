@@ -1,0 +1,19 @@
+{
+ "study": "cnn_FD004",
+ "best_trial": 23,
+ "best_val_rmse": 14.746439182801707,
+ "params": {
+  "lr": 0.00012913809732020042,
+  "batch_size": 32,
+  "dropout": 0.30518774533943527,
+  "weight_decay": 1.5600117918181516e-05,
+  "channels": 64,
+  "n_layers": 3,
+  "kernel_size": 7
+ },
+ "best_epoch": 24,
+ "params_count": 66305,
+ "n_trials": 50,
+ "n_complete": 30,
+ "n_pruned": 20
+}

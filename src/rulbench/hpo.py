@@ -156,6 +156,25 @@ def release(model: str, subset: str, root: Path = HPO_DIR) -> None:
     (root / "claims" / f"{study_name(model, subset)}.lock").unlink(missing_ok=True)
 
 
+class WorkerResourceError(RuntimeError):
+    """Device ran out of memory; the worker must restart. Never counted as a trial result."""
+
+
+def is_resource_error(e: BaseException) -> bool:
+    msg = str(e).lower()
+    return "out of memory" in msg or "mps backend" in msg and "alloc" in msg
+
+
+def release_device_memory(device: torch.device) -> None:
+    import gc
+
+    gc.collect()
+    if device.type == "mps":
+        torch.mps.empty_cache()
+    elif device.type == "cuda":
+        torch.cuda.empty_cache()
+
+
 def objective_factory(
     model: str,
     data: PreparedData,
@@ -191,12 +210,21 @@ def objective_factory(
         except optuna.TrialPruned:
             state = "PRUNED"
             raise
-        except (FloatingPointError, RuntimeError) as e:  # diverged / numerically unstable config
-            state = "FAIL"
+        except (FloatingPointError, RuntimeError) as e:
             trial.set_user_attr("error", str(e)[:200])
+            if is_resource_error(e):
+                # Not a property of the configuration: exclude from the budget and stop this
+                # worker so the device memory is released; the trial is re-run after restart.
+                state = "FAIL"
+                trial.set_user_attr("stale", True)
+                raise WorkerResourceError(str(e)[:200]) from e
+            # genuinely diverged / numerically unstable configuration: counts as a bad trial
+            state = "FAIL"
             raise optuna.TrialPruned() from e
         finally:
             trial.set_user_attr("train_time_s", time.perf_counter() - t0)
+            del net
+            release_device_memory(device)
             if log_mlflow:
                 mlflow.set_experiment("hpo")
                 with mlflow.start_run(run_name=f"{trial.study.study_name}_t{trial.number}"):

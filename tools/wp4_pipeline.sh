@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # WP-4 unattended pipeline: wait for the HPO workers -> final training -> analysis -> report.
-# Self-healing: if every worker has exited but studies are unfinished, stale claims are removed
-# and three MPS workers are restarted. Run from the repository root:
+# Self-healing: keeps MPS_WORKERS GPU workers alive (a worker exits after a device out-of-memory
+# error to free memory; its study claim is released and another worker resumes it).
+# Run from the repository root:
 #   nohup caffeinate -i bash tools/wp4_pipeline.sh > results/wp4_pipeline.log 2>&1 &
 set -u
 cd "$(dirname "$0")/.."
@@ -21,16 +22,17 @@ EOF
 }
 
 echo "[$(date)] waiting for HPO"
+MPS_WORKERS=2   # 3 concurrent MPS workers exhausted the shared GPU memory on a 16 GB M4
 until hpo_done; do
-  if ! pgrep -f "scripts/run_hpo.py" > /dev/null; then
-    echo "[$(date)] no HPO worker alive but HPO unfinished -> restarting workers"
-    rm -f results/hpo/claims/*.lock
-    for i in 1 2 3; do
-      RULBENCH_DEVICE=mps nohup uv run python scripts/run_hpo.py \
-        > "results/hpo/logs/restart_$(date +%s)_$i.log" 2>&1 &
-      sleep 2
-    done
-  fi
+  # each worker is a uv parent + python child, so count python processes only
+  alive=$(pgrep -f '^[^ ]*python[0-9.]* scripts/run_hpo.py --tag mps' | wc -l | tr -d ' ')
+  while [ "$alive" -lt "$MPS_WORKERS" ]; do
+    echo "[$(date)] starting MPS worker ($alive alive)"
+    RULBENCH_DEVICE=mps nohup uv run python scripts/run_hpo.py --tag mps \
+      > "results/hpo/logs/mps_$(date +%s).log" 2>&1 &
+    sleep 5
+    alive=$((alive + 1))
+  done
   sleep 300
 done
 echo "[$(date)] HPO finished"

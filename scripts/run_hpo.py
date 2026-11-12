@@ -22,6 +22,7 @@ SUBSETS = ["FD004", "FD002", "FD003", "FD001"]
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reverse", action="store_true", help="take the lightest studies first")
+    ap.add_argument("--tag", default="", help="free label so supervisors can count workers")
     ap.add_argument("--models", nargs="*", default=ORDER)
     ap.add_argument("--subsets", nargs="*", default=SUBSETS)
     ap.add_argument("--n-trials", type=int, default=N_TRIALS)
@@ -37,12 +38,13 @@ def main() -> None:
         try:
             t0 = time.perf_counter()
             study = run_study(m, s, n_trials=args.n_trials, max_epochs=args.max_epochs)
-            best = study.best_trial
-            print(
-                f"{m:12s} {s}  best val RMSE {best.value:.3f} (trial {best.number})  "
-                f"{(time.perf_counter() - t0) / 60:.1f} min",
-                flush=True,
-            )
+            done = [t for t in study.trials if t.state.name == "COMPLETE"]
+            if done:
+                best = min(done, key=lambda t: t.value)
+                msg = f"best val RMSE {best.value:.3f} (trial {best.number})"
+            else:
+                msg = "no completed trial (check results/hpo/trials)"
+            print(f"{m:12s} {s}  {msg}  {(time.perf_counter() - t0) / 60:.1f} min", flush=True)
         except BaseException:
             release(m, s)  # let another worker resume it
             raise

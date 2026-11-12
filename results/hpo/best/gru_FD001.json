@@ -1,0 +1,18 @@
+{
+ "study": "gru_FD001",
+ "best_trial": 37,
+ "best_val_rmse": 13.334774825281544,
+ "params": {
+  "lr": 0.00012002227434500067,
+  "batch_size": 64,
+  "dropout": 0.06804673105664685,
+  "weight_decay": 8.956442466891296e-05,
+  "hidden_size": 128,
+  "num_layers": 2
+ },
+ "best_epoch": 35,
+ "params_count": 158529,
+ "n_trials": 50,
+ "n_complete": 32,
+ "n_pruned": 18
+}
