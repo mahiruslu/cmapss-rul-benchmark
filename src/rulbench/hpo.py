@@ -321,16 +321,33 @@ def final_run(
     dcfg: dict,
     out: Path = FINAL_DIR,
     ckpt: Path = Path("checkpoints/final"),
+    protocol: str = "es",
 ) -> dict:
-    """Retrain the best configuration on train+val for best_epoch epochs, evaluate on test."""
+    """Train the best HPO configuration with one seed and evaluate once on the test set.
+
+    protocol="es" (main result, decided 2026-11-13): training engines only, early stopping on the
+    fixed validation engines (max 100 epochs, patience 15), i.e. exactly the HPO training regime.
+    `data` must then be the train/val split (prepare_subset).
+    protocol="retrain" (proposal wording, ablation A6): train+val engines, fixed best_epoch epochs,
+    no validation. `data` must then be prepare_full().
+    """
     tr, mp = split_params(best["params"])
-    epochs = int(best["best_epoch"])
     set_seed(seed)
     device = get_device()
     net = build_model(model, n_features=len(data.features), window=dcfg["window"], **mp)
-    cfg = TrainConfig(max_epochs=epochs, patience=epochs + 1, seed=seed, **tr)
+    if protocol == "es":
+        if len(data.X_val) == 0:
+            raise ValueError("protocol 'es' needs a validation split (use prepare_subset)")
+        cfg = TrainConfig(max_epochs=100, patience=15, seed=seed, **tr)
+        val = (data.X_val, data.y_val)
+    elif protocol == "retrain":
+        epochs = int(best["best_epoch"])
+        cfg = TrainConfig(max_epochs=epochs, patience=epochs + 1, seed=seed, **tr)
+        val = (None, None)
+    else:
+        raise ValueError(protocol)
     tag = f"{model}_{subset}_s{seed}"
-    mlflow.set_experiment("final")
+    mlflow.set_experiment("final" if protocol == "es" else "final_retrain")
     with mlflow.start_run(run_name=tag):
         mlflow.log_params(
             {
@@ -339,18 +356,20 @@ def final_run(
                 "seed": seed,
                 "git": git_commit(),
                 "device": str(device),
-                "epochs": epochs,
+                "protocol": protocol,
                 **best["params"],
             }
         )
-        res = fit(net, data.X_train, data.y_train, None, None, cfg, device)
+        res = fit(net, data.X_train, data.y_train, *val, cfg, device)
         pred = predict(net, data.X_test, device)
         test, test_clip = evaluate(data.y_test, pred), evaluate(data.y_test_clipped, pred)
         cost = {
             "params": count_parameters(net),
             "train_time_s": res.train_time_s,
             "latency_ms_cpu_b1": cpu_latency_ms(net, dcfg["window"], len(data.features)),
-            "epochs": epochs,
+            "epochs": res.best_epoch if protocol == "es" else res.epochs_run,
+            "epochs_run": res.epochs_run,
+            "best_val_rmse": res.best_val_rmse,
         }
         mlflow.log_metrics(
             {
@@ -363,6 +382,7 @@ def final_run(
         "model": model,
         "subset": subset,
         "seed": seed,
+        "protocol": protocol,
         "device": str(device),
         "git": git_commit(),
         **{f"test_{k}": v for k, v in test.items()},
