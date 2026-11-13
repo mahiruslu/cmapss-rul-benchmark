@@ -216,3 +216,24 @@ are neutral.
   (n = 100/259/100/248), Friedman test + critical-difference diagram over engines as blocks, Holm
   correction for the 21 pairwise comparisons. Seed mean ± std reported separately. 3 seeds kept.
   Per-engine predictions are already stored in every run JSON (`test_units`, `test_pred`).
+
+## 9. WP-4 completed (2026-11-13)
+
+- HPO: 28 studies × 50 Optuna TPE trials (seed 0), MedianPruner (5 startup trials, 10 warm-up
+  epochs), objective = best validation RMSE (max 100 epochs, patience 15), 14 features.
+  37 % of trials pruned; ~39 h compute on an Apple M4 (2–3 MPS + 1 CPU worker, dynamic queue).
+  Results: `results/hpo/` (trials CSV, best JSON, summary.csv). Optuna DBs in `results/hpo/db/`.
+- Incident: 3 concurrent MPS workers exhausted the 16 GB shared memory; OOM was misrecorded as
+  "pruned". `tcn_FD004` and `bilstm_FD004` were discarded (`results/hpo/db_discarded/`) and
+  re-run from scratch; OOM is now a worker resource error excluded from the budget.
+- **Final-training protocol decision.** The proposal says "retrain on train+val". Implemented
+  as fixed `best_epoch` epochs without validation, it underperformed early-stopped training on
+  the training split (diagnostic on 4 cases, then 28 cases: ES better in 18/28, mean 0.30 RMSE,
+  Bi-LSTM FD001 by 2.16). Main result = **early stopping on the fixed validation engines, 3 seeds**
+  (`results/final/`); proposal protocol kept as ablation A6 (`results/final_retrain/`).
+- HPO lowered validation RMSE in 27/28 studies (mean 2.0) but test RMSE only in 17/28 (mean
+  −1.03 cycles): large gains for TCN/CNN/CNN-LSTM (overfitting at defaults), none for the
+  recurrent models (GRU +0.38 on average). Winner's-curse effect of picking the minimum over 50
+  noisy trials on small validation sets (FD001: 20 engines).
+- Figures: `results/figures/wp4/`; report: `tools/build_ip_report.py` → `IP1-4_Ilerleme_Raporu.docx`.
+- Next (WP-5): engine-paired Wilcoxon / Friedman / CD diagrams on `results/final/runs/*.json`.

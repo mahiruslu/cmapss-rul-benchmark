@@ -59,6 +59,8 @@ for db in sorted((HPO / "db").glob("*.db")):  # live progress, also for studies 
     hpo_trials += finished_trials(optuna.load_study(study_name=db.stem, storage=f"sqlite:///{db}"))
 hpo_done = len(best_cfg) == 28 and all(b.get("n_trials", 0) >= 50 for b in best_cfg.values())
 fin_path = Path("results/final/grid.csv")
+rt_path = Path("results/final_retrain/grid.csv")
+rt = pd.read_csv(rt_path) if rt_path.exists() else None
 fin = pd.read_csv(fin_path) if fin_path.exists() else None
 n_final = 0 if fin is None else len(fin)
 WP4_DONE = hpo_done and n_final >= 84
@@ -68,6 +70,38 @@ hpo_sum = pd.read_csv(HPO / "summary.csv") if (HPO / "summary.csv").exists() els
 def tr(x, nd=2):
     s = f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return s.replace("-", "−")
+
+
+# ---- Turkish suffixes for numbers ("27'sinde", "18'inde", "%37'si")
+_UNITS = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"]
+_TENS = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"]
+
+
+def _spoken_end(n: int) -> str:
+    n = abs(int(n))
+    if n == 0:
+        return "sıfır"
+    if n % 1000 == 0:
+        return "bin"
+    if n % 100 == 0:
+        return "yüz"
+    if n % 10 == 0:
+        return _TENS[(n % 100) // 10]
+    return _UNITS[n % 10]
+
+
+def poss(n) -> str:
+    """Third-person possessive: 27 -> "27'si", 18 -> "18'i", 40 -> "40'ı"."""
+    w = _spoken_end(n)
+    last_v = [c for c in w if c in "aeıioöuü"][-1]
+    v = {"a": "ı", "ı": "ı", "e": "i", "i": "i", "o": "u", "u": "u", "ö": "ü", "ü": "ü"}[last_v]
+    return f"{n}'{'s' if w[-1] in 'aeıioöuü' else ''}{v}"
+
+
+def loc(n) -> str:
+    """Possessive + locative: 27 -> "27'sinde", 18 -> "18'inde", 22 -> "22'sinde"."""
+    p_ = poss(n)
+    return p_ + ("nde" if p_[-1] in "iü" else "nda")
 
 
 def piv(df, v):
@@ -478,7 +512,7 @@ bullets(
         ),
         (
             "Operasyonel ayarlar (17 → 14 öznitelik): ",
-            f"Ayarlar girdiden çıkarıldığında 28 karşılaştırmanın {improved}'sinde "
+            f"Ayarlar girdiden çıkarıldığında 28 karşılaştırmanın {loc(improved)} "
             "test hatası düşmüştür. Etki tek koşullu alt veri setlerinde belirgindir: ortalama değişim FD001'de "
             f"{tr(d17['FD001'].mean())}, FD003'te {tr(d17['FD003'].mean())} RMSE (FD003'te yedi mimarinin yedisinde iyileşme). "
             f"Çok koşullu FD002/FD004'te ortalama etki küçüktür ({tr(d17['FD002'].mean())} ve {tr(d17['FD004'].mean())}).",
@@ -532,14 +566,15 @@ table(
         [
             "Mimari başına 50 deneme × 7 mimari × 4 alt veri seti = 1.400 HPO denemesinin tamamlanması",
             "Tamamlandı" if hpo_done else "Kısmen",
-            f"{hpo_trials} deneme tamamlandı ({len(best_cfg)}/28 çalışma). Kesintiye uğrayan denemeler bütçeye "
+            f"{tr(hpo_trials, 0)} deneme tamamlandı ({len(best_cfg)}/28 çalışma). Kesintiye uğrayan denemeler bütçeye "
             "sayılmadı.",
         ],
         [
             "Her mimari × alt veri seti için en az 3 tohumla nihai eğitimler (≥ 84 çalışma)",
             "Tamamlandı" if n_final >= 84 else ("Kısmen" if n_final else "Bekliyor"),
-            f"{n_final} nihai eğitim. Her biri eğitim + validation motorlarının tamamıyla, HPO'da bulunan en iyi "
-            "epoch sayısı kadar eğitilip test setinde bir kez değerlendirildi.",
+            f"{n_final} nihai eğitim (ana protokol). Her biri eğitim motorlarıyla, sabit validation setinde erken "
+            "durdurmayla eğitilip test setinde bir kez değerlendirildi. Önerideki yeniden eğitim protokolüyle de 84 "
+            "eğitim yapıldı (ablasyon A6).",
         ],
         [
             "Tüm sonuçların merkezi bir deney izleme sisteminde kayıt altına alınması",
@@ -579,9 +614,10 @@ bullets(
         ),
         (
             "Nihai eğitim: ",
-            "En iyi yapılandırma, öneride belirtildiği gibi eğitim ve validation motorlarının "
-            "birleşimiyle, HPO'da en iyi validation hatasının görüldüğü epoch sayısı kadar 3 tohumla (0, 1, 2) yeniden "
-            "eğitildi.",
+            "En iyi yapılandırma 3 tohumla (0, 1, 2), HPO ile aynı düzende eğitildi: eğitim motorları, sabit "
+            'validation setinde erken durdurma (en fazla 100 epoch, sabır 15). Öneride yazan "eğitim ve validation '
+            'birleşiminde yeniden eğitim" protokolü de uygulandı; ancak bu protokolün bazı mimarileri haksız biçimde '
+            "cezalandırdığı görüldüğünden ana sonuç olarak erken durdurmalı eğitim seçildi (aşağıda A6).",
         ),
     ]
 )
@@ -604,8 +640,8 @@ if hpo_sum is not None and len(hpo_sum):
     )
     prun = hpo_sum.pruned.sum() / max(1, hpo_sum[["complete", "pruned", "fail"]].sum().sum())
     para(
-        f"Denemelerin %{100 * prun:.0f}'i budayıcı tarafından erken kesildi. Toplam HPO hesaplama süresi "
-        f"yaklaşık {tr(hpo_sum.hpo_hours.sum(), 1)} saattir (Apple M4; 3 GPU + 1 CPU işçisi paralel)."
+        f"Denemelerin %{poss(round(100 * prun))} budayıcı tarafından erken kesildi. Toplam HPO hesaplama "
+        f"süresi yaklaşık {tr(hpo_sum.hpo_hours.sum(), 1)} saattir (Apple M4; 2–3 GPU ve 1 CPU işçisi paralel)."
     )
 if fin is not None and n_final:
     mean = fin.pivot_table(
@@ -682,12 +718,64 @@ if fin is not None and n_final:
         bullets(findings)
     if mean.notna().all().all():
         gain = base - mean
+        hv = hpo_sum.pivot(index="model", columns="subset", values="best_val_rmse").reindex(ORDER)[
+            SUBSETS
+        ]
+        bval = piv(g14, "best_val_rmse")
+        n_val_better = int(((bval - hv) > 0).sum().sum())
+        n_test_better = int((gain > 0).sum().sum())
         para(
-            f"HPO, varsayılan ayarlara göre test RMSE'sini mimari ve alt veri seti ortalamasında "
-            f"{tr(gain.values.mean())} çevrim değiştirdi (en büyük iyileşme: "
-            f"{NAMES[gain.mean(axis=1).idxmax()]}, ortalama {tr(gain.mean(axis=1).max())}). Sıralamaların "
-            "istatistiksel olarak anlamlı olup olmadığı İP-5'te test motoru bazlı eşleştirilmiş testlerle "
-            "sınanacaktır; yukarıdaki sıralama tek başına bir üstünlük iddiası değildir."
+            f"HPO, varsayılan ayarlara göre validation hatasını 28 durumun {loc(n_val_better)} düşürdü (ortalama "
+            f"{tr((bval - hv).values.mean())} RMSE azalma). Test hatası ise 28 durumun {loc(n_test_better)} "
+            f"iyileşti ve ortalamada {tr(abs(gain.values.mean()))} çevrim "
+            f"{'azaldı' if gain.values.mean() > 0 else 'arttı'}. Etki mimariye göre çok farklıdır: test hatası en "
+            f"çok {NAMES[gain.mean(axis=1).idxmax()]} mimarisinde azaldı (ortalama "
+            f"{tr(gain.mean(axis=1).max())} çevrim)"
+            + (
+                f"; {NAMES[gain.mean(axis=1).idxmin()]} mimarisinde ise ortalama {tr(-gain.mean(axis=1).min())} "
+                "çevrim arttı. "
+                if gain.mean(axis=1).min() < 0
+                else ". "
+            )
+            + "Varsayılan ayarlarla "
+            "aşırı uyum gösteren evrişim tabanlı mimariler HPO'dan en çok yararlanırken, varsayılan ayarları zaten "
+            "iyi olan mimarilerde validation kazancının teste yalnızca kısmen taşındığı görülmektedir. Bunun bir "
+            "nedeni, 50 deneme arasından en düşük validation hatasının seçilmesinin bu değeri iyimser kılmasıdır "
+            "(küçük validation setlerinde, örneğin FD001'deki 20 motorda, belirgin). Sıralamaların istatistiksel "
+            "olarak anlamlı olup olmadığı İP-5'te test motoru bazlı eşleştirilmiş testlerle sınanacaktır; yukarıdaki "
+            "sıralama tek başına bir üstünlük iddiası değildir."
+        )
+    if rt is not None and len(rt) >= 84:
+        rm = rt.pivot_table(
+            index="model", columns="subset", values="test_rmse", aggfunc="mean"
+        ).reindex(ORDER)
+        diff = rm - mean
+        para("", bold_prefix="Nihai eğitim protokolü karşılaştırması (ablasyon A6)")
+        para(
+            "Tez önerisinde nihai modelin eğitim ve validation setlerinin birleşimi üzerinde yeniden eğitilmesi "
+            "öngörülmüştü. Bu protokolde validation seti kalmadığı için erken durdurma yapılamaz; model, HPO'da en "
+            "iyi validation hatasının görüldüğü epoch sayısı kadar sabit eğitilir. Her iki protokol de aynı en iyi "
+            "yapılandırmalar ve aynı 3 tohumla uygulandı (test RMSE, 3 tohum ortalaması):"
+        )
+        table(
+            ["Mimari", *[f"{x} ES" for x in SUBSETS], *[f"{x} Yeniden" for x in SUBSETS]],
+            [
+                [
+                    NAMES[m],
+                    *[tr(mean.loc[m, x]) for x in SUBSETS],
+                    *[tr(rm.loc[m, x]) for x in SUBSETS],
+                ]
+                for m in ORDER
+            ],
+            size=8,
+        )
+        para(
+            f"Erken durdurmalı eğitim (ES) 28 durumun {loc(int((diff > 0).sum().sum()))} daha düşük test hatası "
+            f"vermiştir (ortalamada ES lehine {tr(diff.values.mean())} RMSE; en büyük fark "
+            f"{NAMES[diff.stack().idxmax()[0]]} / {diff.stack().idxmax()[1]}: {tr(diff.values.max())}). Sabit epoch "
+            "sayısıyla yeniden eğitim, özellikle en iyi epoch sayısı küçük olan ve tohumlar arasında erken durdurma "
+            "noktası değişen yapılandırmalarda kırılgandır. Bu nedenle ana sonuç olarak HPO ile aynı eğitim düzenini "
+            "kullanan erken durdurmalı protokol seçilmiş, önerideki protokol ablasyon olarak raporlanmıştır."
         )
     fig_dir = Path("results/figures/wp4")
     for fname, cap in (
@@ -745,7 +833,7 @@ table(
             "Model girdisi",
             "14 sensör + 3 operasyonel ayar (17 öznitelik)",
             "Yalnızca 14 sensör",
-            f"Tek koşullu setlerde ayarlar gürültü; 28 karşılaştırmanın {improved}'sinde hata düştü. Ayarlar yalnızca çalışma "
+            f"Tek koşullu setlerde ayarlar gürültü; 28 karşılaştırmanın {loc(improved)} hata düştü. Ayarlar yalnızca çalışma "
             "koşulunu bulmak için kullanılıyor.",
         ],
         [
@@ -772,6 +860,13 @@ table(
             "Belirtilmemiş",
             "Motor bazlı %20, sabit tohum",
             "Pencere bazlı rastgele bölme aynı motoru iki sete düşürür.",
+        ],
+        [
+            "Nihai eğitim protokolü",
+            "En iyi yapılandırma eğitim + validation birleşiminde yeniden eğitilir",
+            "Eğitim motorlarında, sabit validation setinde erken durdurmalı eğitim (3 tohum); önerideki protokol "
+            "ablasyon A6 olarak raporlanıyor",
+            "Sabit epoch'lu yeniden eğitim bazı mimarileri haksız biçimde cezalandırdı (Bölüm 5, A6).",
         ],
     ],
     widths=[3.0, 3.6, 4.6, 4.8],

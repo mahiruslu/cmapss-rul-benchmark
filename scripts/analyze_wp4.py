@@ -97,14 +97,19 @@ def hpo_summary() -> pd.DataFrame:
 def fig_convergence():
     fig, axes = plt.subplots(1, 4, figsize=(11, 3.2), sharey=False)
     for ax, s in zip(axes, SUBSETS, strict=True):
+        tails, heads = [], []
         for k, m in enumerate(ORDER):
             tp = HPO / "trials" / f"{m}_{s}.csv"
             if not tp.exists():
                 continue
-            t = pd.read_csv(tp).sort_values("number")
+            t = pd.read_csv(tp).sort_values("number").reset_index(drop=True)
+            t = t[t["state"].isin(["COMPLETE", "PRUNED"])].reset_index(drop=True)  # drop stale
             v = t["value"].where(t["state"] == "COMPLETE")
-            best = v.cummin()
-            ax.plot(t["number"], best, color=CAT[k], lw=1.6, label=NAMES[m])
+            best = v.cummin().ffill()  # pruned trials carry the running best forward
+            ax.plot(np.arange(len(best)), best, color=CAT[k], lw=1.6, label=NAMES[m])
+            tails.append(best.iloc[5:].max())
+            heads.append(best.min())
+        ax.set_ylim(min(heads) - 0.3, max(tails) + 0.6)  # first trials (e.g. TCN ~30) off-scale
         ax.set_title(s)
         ax.set_xlabel("Deneme")
     axes[0].set_ylabel("En iyi validation RMSE")
@@ -133,23 +138,36 @@ def fig_final(g: pd.DataFrame):
     for ax, s in zip(axes, SUBSETS, strict=True):
         sub = g[g.subset == s].groupby("model")["test_rmse"].agg(["mean", "std"]).reindex(ORDER)
         x = np.arange(len(ORDER))
-        ax.bar(
-            x,
-            sub["mean"],
-            yerr=sub["std"],
-            color=[CAT[i] for i in range(7)],
-            edgecolor="white",
-            linewidth=1.5,
-            capsize=3,
-            error_kw={"ecolor": INK2, "lw": 0.8},
-        )
+        # dots + error bars: the axis does not start at zero, so bars would exaggerate differences
+        for i, m in enumerate(ORDER):
+            ax.errorbar(
+                x[i],
+                sub.loc[m, "mean"],
+                yerr=sub.loc[m, "std"],
+                fmt="o",
+                ms=7,
+                color=CAT[i],
+                ecolor=INK2,
+                elinewidth=0.9,
+                capsize=3,
+                markeredgecolor="white",
+                markeredgewidth=1,
+            )
         ax.set_xticks(x, [NAMES[m] for m in ORDER], rotation=60, ha="right", fontsize=8)
         ax.set_title(s)
-        lo = (sub["mean"] - sub["std"]).min()
-        ax.set_ylim(max(0, lo - 3), (sub["mean"] + sub["std"]).max() + 1.5)
+        lo, hi = (sub["mean"] - sub["std"]).min(), (sub["mean"] + sub["std"]).max()
+        ax.set_ylim(lo - 0.15 * (hi - lo), hi + 0.15 * (hi - lo))
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("Test RMSE (ortalama ± std, 3 tohum)")
     fig.tight_layout()
+    fig.text(
+        0.5,
+        -0.03,
+        "Not: y eksenleri sıfırdan başlamaz; ölçekler alt kümeler arasında farklıdır.",
+        ha="center",
+        fontsize=8,
+        color=INK2,
+    )
     save(fig, "sekil_nihai_test_rmse")
 
 
@@ -175,7 +193,7 @@ def fig_cost(g: pd.DataFrame):
         ax.annotate(
             NAMES[m],
             (agg.loc[m, "lat"], agg.loc[m, "rmse"]),
-            xytext=(6, 4),
+            xytext=(6, -11) if m == "transformer" else (6, 4),
             textcoords="offset points",
             fontsize=8,
             color=INK,
@@ -183,6 +201,21 @@ def fig_cost(g: pd.DataFrame):
     ax.set_xlabel("CPU çıkarım gecikmesi (ms, batch = 1)")
     ax.set_ylabel("Ortalama test RMSE (4 alt veri seti)")
     save(fig, "sekil_dogruluk_maliyet")
+
+
+def protocol_comparison():
+    a, b = FINAL / "grid.csv", Path("results/final_retrain/grid.csv")
+    if not (a.exists() and b.exists()):
+        return
+    es = pd.read_csv(a).groupby(["model", "subset"])["test_rmse"].mean().rename("es")
+    rt = pd.read_csv(b).groupby(["model", "subset"])["test_rmse"].mean().rename("retrain")
+    df = pd.concat([es, rt], axis=1).dropna()
+    df["retrain_minus_es"] = df.retrain - df.es
+    df.to_csv(FINAL / "protocol_comparison.csv", float_format="%.4f")
+    print(
+        f"A6: ES better in {(df.retrain_minus_es > 0).sum()}/{len(df)}, "
+        f"mean diff {df.retrain_minus_es.mean():.2f}"
+    )
 
 
 def main():
@@ -209,6 +242,7 @@ def main():
         fig_final(g)
         fig_cost(g)
         print(pd.read_csv(FINAL / "matrix_test_rmse.csv").to_string(index=False))
+        protocol_comparison()
 
 
 if __name__ == "__main__":

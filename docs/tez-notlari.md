@@ -6,9 +6,9 @@ durumunu (**kesin** = veriyle doğrulandı / **ön sonuç** = tek tohum, HPO yok
 
 - Teknik gerekçeler ve kararların İngilizce kaydı: `docs/decisions.md`
 - Deney kayıtları: MLflow (`uv run mlflow ui`, deney adı `baseline`)
-- Son güncelleme: 17.10.2026 (7×4 baseline grid, EDA şekilleri, kaynak doğrulaması)
+- Son güncelleme: 13.11.2026 (İP-4: HPO + nihai sonuçlar, A6)
 - Tez taslağı (Word): `~/Docs/YL/TEZ/MuammerMahirUslu_248273001013_Tez_Taslak.docx`
-- İP raporları: `~/Docs/YL/TEZ/IP1_Ilerleme_Raporu.docx`, `IP2_...`, `IP3_...`; literatür tablosu `IP1_Literatur_Ozet_Tablosu.xlsx`
+- İP raporu: iCloud `Docs/YL/TEZ/IP1-4_Ilerleme_Raporu.docx` (üretici: `tools/build_ip_report.py`); literatür tablosu `IP1_Literatur_Ozet_Tablosu.xlsx`
 
 ---
 
@@ -274,6 +274,41 @@ Test RMSE (125'te kırpılmış hedef, yalnızca literatür karşılaştırması
   işareti dönüyor. s2, s3, s4, s11, s17 her durumda tutarlı (FD001–FD004'te en güçlü: s11, |r| ≈ 0,76–0,81).
 - Tezde: Bölüm 3.2 (Şekil 3.4). AS3 (arıza modu karmaşıklığına sağlamlık) için gerekçe.
 
+### 2.8 İP-4: HPO ve nihai sonuçlar (ön sonuç → İP-5 istatistiğiyle kesinleşecek)
+
+> `uv run python scripts/analyze_wp4.py` → `results/hpo/summary.csv`, `results/final/matrix_*.csv`,
+> `results/final/protocol_comparison.csv`, şekiller `results/figures/wp4/`.
+
+- **HPO:** 28 çalışma × 50 TPE denemesi = 1.400; %37 budandı; ~39 saat (Apple M4). 14 öznitelik.
+- **Nihai test RMSE (resmi hedef, 3 tohum, erken durdurmalı protokol):**
+
+| Mimari | FD001 | FD002 | FD003 | FD004 |
+|---|---|---|---|---|
+| CNN | 16,86 ± 0,38 | 27,98 ± 0,74 | 18,27 ± 0,81 | 28,84 ± 0,47 |
+| LSTM | 14,95 ± 0,30 | 26,40 ± 0,34 | 14,57 ± 0,12 | 26,81 ± 0,64 |
+| Bi-LSTM | 14,60 ± 0,71 | 26,43 ± 0,72 | 14,43 ± 1,23 | 26,84 ± 0,26 |
+| GRU | 14,90 ± 0,09 | 26,36 ± 0,36 | **14,11 ± 0,13** | 26,84 ± 0,04 |
+| TCN | 16,18 ± 0,82 | 26,81 ± 0,61 | 16,33 ± 0,92 | 26,92 ± 0,20 |
+| CNN-LSTM | 16,24 ± 0,78 | 26,87 ± 0,46 | 15,48 ± 0,08 | 27,16 ± 0,26 |
+| Transformer | **14,52 ± 0,41** | **26,35 ± 0,12** | 15,19 ± 0,56 | **26,58 ± 0,31** |
+
+- **Önemli:** FD002/FD004'te ilk 5–6 mimari arasındaki farklar (≈0,5 RMSE) tohum std'siyle aynı
+  büyüklükte. "En iyi" iddiası ancak İP-5'teki test motoru bazlı testlerle yapılabilir.
+- **HPO'nun etkisi mimariye bağlı (tartışma için güçlü bulgu):** validation 27/28'de iyileşti
+  (ort. −2,0) ama test yalnızca 17/28'de (ort. −1,03 çevrim). TCN ortalama −5,69 çevrim, CNN ve
+  CNN-LSTM ~−1; GRU +0,38 (kötüleşme), LSTM/Bi-LSTM ≈ 0. Yorum: varsayılan ayarlarla aşırı uyum
+  gösteren evrişim aileleri HPO'dan çok yararlanıyor; tekrarlayan ağların varsayılanları zaten iyi;
+  50 deneme içinden en iyi validation değerini seçmek bu değeri iyimser kılıyor (FD001: 20 val motoru).
+- **Ablasyon A6 – nihai eğitim protokolü (öneriden sapma):** öneri "eğitim+validation ile yeniden
+  eğitim" diyor; sabit `best_epoch` ile uygulanınca erken durdurmalı eğitime göre 28 durumun 18'inde
+  daha kötü (ort. 0,30, Bi-LSTM FD001'de 2,16). Ana sonuç erken durdurmalı protokol (karar 13.11.2026).
+  Tartışmada kullanılabilir: nihai eğitim protokolü de mimari sıralamasını etkileyen bir yöntem kararı.
+- **Maliyet (en iyi yapılandırmalar):** parametre 22.593 (LSTM) – 158.529 (GRU); CPU gecikmesi
+  CNN 0,15 ms, LSTM 0,24, Transformer 0,26, TCN 0,28, CNN-LSTM 0,44, GRU 0,52, Bi-LSTM 0,74 ms.
+  Transformer hem en doğrular arasında hem hızlı → Pareto analizinde öne çıkması muhtemel (İP-5).
+- **Not (yakınsama):** CNN FD001'de en iyi validation değeri 1. denemeden sonra 50 deneme boyunca
+  değişmedi; TPE'nin bu uzayda iyileştiremediği bir durum. İP-5'te incelenecek.
+
 ---
 
 ## 3. Tartışma bölümü için argümanlar
@@ -332,6 +367,7 @@ gerekmez.
 | Validation oranı | belirtilmemiş | Motor bazlı %20, sabit tohum | 1.6 | karar verildi |
 | İstatistiksel test | 3 tohum üzerinden eşli t / Wilcoxon | **Test motoru bazlı eşleştirilmiş Wilcoxon + Friedman/CD + Holm** (karar 02.11.2026); 3 tohum korunur | n = 3 ile Wilcoxon'da mümkün olan en küçük p = 0,25 | karar verildi; danışmana bildirilecek |
 | Model girdisi | 14 sensör + 3 ayar | **Yalnızca 14 sensör** (karar 02.11.2026) | Tek koşullu setlerde ayarlar gürültü (2.5) | karar verildi; danışmana bildirilecek |
+| Nihai eğitim protokolü | Eğitim+validation birleşiminde yeniden eğitim | **Eğitim motorlarında erken durdurmalı eğitim** (3 tohum); öneri protokolü ablasyon A6 | Sabit epoch'lu yeniden eğitim 18/28 durumda daha kötü (2.8) | karar verildi (13.11.2026); danışmana bildirilecek |
 | Veri seti adresi | dashlink URL | NASA PCoE S3 aynası + SHA-256 | eski adres güncel değil | kaynakça güncellenecek |
 
 ---
