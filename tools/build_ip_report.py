@@ -63,7 +63,17 @@ rt_path = Path("results/final_retrain/grid.csv")
 rt = pd.read_csv(rt_path) if rt_path.exists() else None
 fin = pd.read_csv(fin_path) if fin_path.exists() else None
 n_final = 0 if fin is None else len(fin)
-WP4_DONE = hpo_done and n_final >= 84
+WP4_DONE = hpo_done and n_final >= 84  # first full round of HPO + final runs finished
+# WP-4 runs until January 2027 in the proposal schedule; it is reported as ongoing until the
+# protocol decisions are approved by the advisor and the results are verified.
+WP4_CLOSED = False
+WP4_REMAINING = [
+    "Nihai eğitim protokolü (erken durdurmalı eğitim, A6) ve 14 öznitelik kararlarının danışman onayıyla "
+    "kesinleştirilmesi.",
+    "Onaya bağlı olarak gerekirse nihai eğitimlerin yeniden koşulması.",
+    "Sonuçların doğrulanması: tohumlar arası değişkenliği yüksek durumların (ör. Bi-LSTM FD003) ve "
+    "yakınsamayan çalışmaların (ör. CNN FD001) incelenmesi.",
+]
 hpo_sum = pd.read_csv(HPO / "summary.csv") if (HPO / "summary.csv").exists() else None
 
 
@@ -262,11 +272,12 @@ table(
         [
             "İP-4 Hiperparametre optimizasyonu ve nihai eğitimler",
             "Ekim 2026 – Ocak 2027",
-            "Tamamlandı" if WP4_DONE else "Kısmen (devam ediyor)",
+            "Tamamlandı" if WP4_CLOSED else "Devam ediyor",
             (
-                f"{hpo_trials} HPO denemesi, {n_final} nihai eğitim; en iyi yapılandırmalar, sonuç matrisi ve şekiller"
+                f"İlk tur tamamlandı: {tr(hpo_trials, 0)} HPO denemesi, {n_final} nihai eğitim (ön sonuç). Kalan: "
+                "protokol kararlarının onayı, gerekirse yeniden koşum, doğrulama"
                 if WP4_DONE
-                else f"HPO sürüyor: {hpo_trials}/1.400 deneme, {n_final}/84 nihai eğitim"
+                else f"HPO sürüyor: {tr(hpo_trials, 0)}/1.400 deneme, {n_final}/84 nihai eğitim"
             ),
         ],
     ],
@@ -276,11 +287,12 @@ table(
 para(
     (
         "İP-1–İP-4'ün öneride tanımlanan tüm çıktıları tamamlanmıştır. "
-        if WP4_DONE
-        else "İP-1, İP-2 ve İP-3'ün öneride tanımlanan tüm çıktıları tamamlanmış, İP-4 sürmektedir. "
+        if WP4_CLOSED
+        else "İP-1, İP-2 ve İP-3'ün öneride tanımlanan tüm çıktıları tamamlanmıştır. İP-4 planlanan dönemi "
+        "(Ekim 2026 – Ocak 2027) içinde sürmektedir; ilk tur sonuçları Bölüm 5'te verilmiştir. "
     )
-    + "Kodlama ve deney çalışmalarının büyük kısmı Eylül sonu–Kasım arasında yapıldığından iş paketleri "
-    "planlanandan geç kapanmıştır. Takvim durumu Bölüm 8'de verilmiştir."
+    + "İP-1–İP-3'ün kodlama ve deney çalışmalarının büyük kısmı Eylül sonu–Kasım arasında yapıldığından bu iş "
+    "paketleri planlanandan geç kapanmıştır. Takvim durumu Bölüm 8'de verilmiştir."
 )
 
 # ------------------------------------------------------------------ WP-1
@@ -560,18 +572,30 @@ para(
     "edilmesi.",
     bold_prefix="Hedef: ",
 )
+if not WP4_CLOSED:
+    para(
+        "İP-4 sürmektedir. Hiperparametre araması ve nihai eğitimlerin ilk turu tamamlanmış olup bu bölümdeki "
+        "sonuçlar ön sonuçtur; İP-4 süresince kalan işler aşağıda listelenmiştir.",
+        bold_prefix="Durum: ",
+    )
+    para("", bold_prefix="İP-4'te kalan işler")
+    bullets(WP4_REMAINING)
 table(
     ["Öneride tanımlanan başarı ölçütü", "Durum", "Kanıt / açıklama"],
     [
         [
             "Mimari başına 50 deneme × 7 mimari × 4 alt veri seti = 1.400 HPO denemesinin tamamlanması",
-            "Tamamlandı" if hpo_done else "Kısmen",
+            ("Tamamlandı" if WP4_CLOSED else "Tamamlandı (ilk tur)") if hpo_done else "Kısmen",
             f"{tr(hpo_trials, 0)} deneme tamamlandı ({len(best_cfg)}/28 çalışma). Kesintiye uğrayan denemeler bütçeye "
             "sayılmadı.",
         ],
         [
             "Her mimari × alt veri seti için en az 3 tohumla nihai eğitimler (≥ 84 çalışma)",
-            "Tamamlandı" if n_final >= 84 else ("Kısmen" if n_final else "Bekliyor"),
+            (
+                ("Tamamlandı" if WP4_CLOSED else "Tamamlandı (ilk tur)")
+                if n_final >= 84
+                else ("Kısmen" if n_final else "Bekliyor")
+            ),
             f"{n_final} nihai eğitim (ana protokol). Her biri eğitim motorlarıyla, sabit validation setinde erken "
             "durdurmayla eğitilip test setinde bir kez değerlendirildi. Önerideki yeniden eğitim protokolüyle de 84 "
             "eğitim yapıldı (ablasyon A6).",
@@ -909,15 +933,15 @@ bullets(
 # ------------------------------------------------------------------ schedule
 h("8. Takvim durumu", size=12.5, before=12)
 para(
-    "Öneri takvimine göre İP-4, 5.–8. aylarda (Ekim 2026 – Ocak 2027) yürütülecekti. İP-1–İP-3 Ekim–Kasım aylarında "
-    "kapandığı için İP-4 Kasım ortasında başlamıştır. "
+    "Öneri takvimine göre İP-4, 5.–8. aylarda (Ekim 2026 – Ocak 2027) yürütülmektedir. İP-1–İP-3 Ekim–Kasım "
+    "aylarında kapandığı için İP-4 Kasım'da başlamıştır. "
     + (
-        "Hiperparametre araması ve nihai eğitimler, paralel çalıştırma sayesinde İP-4'e ayrılan sürenin içinde "
-        "tamamlanmıştır; böylece önceki iş paketlerindeki gecikme kapanmış ve İP-5'e (istatistiksel karşılaştırma) "
-        "takvimin önünde geçilmiştir."
+        "Hiperparametre araması ve nihai eğitimlerin ilk turu, paralel çalıştırma sayesinde Kasım ortasında "
+        "tamamlanmıştır. Kalan işlerle (Bölüm 5) birlikte İP-4'ün planlanan dönem içinde, Ocak 2027 sonuna kadar "
+        "kapanması ve önceki iş paketlerindeki gecikmenin bu süre içinde telafi edilmesi öngörülmektedir."
         if WP4_DONE
-        else "Hiperparametre araması 3 GPU + 1 CPU işçisiyle paralel yürütülmekte olup saatte yaklaşık 90 deneme "
-        "tamamlanmaktadır; 1.400 denemenin İP-4'e ayrılan sürenin çok içinde bitmesi beklenmektedir."
+        else "Hiperparametre araması paralel yürütülmekte olup 1.400 denemenin İP-4'e ayrılan süre içinde bitmesi "
+        "beklenmektedir."
     )
 )
 
@@ -928,12 +952,14 @@ bullets(
         "Bölüm 6'daki yöntem kararlarının (özellikle koşula göre normalizasyon, 14 öznitelik ve test motoru bazlı "
         "istatistiksel test) onaylanması.",
         "Onaylı tez önerisindeki hatalı He ve ark. (2023) künyesi için bir düzeltme işlemi gerekip gerekmediği.",
-        "İP-4 sonuçlarının ve nihai eğitim protokolünün (eğitim + validation ile, HPO'daki en iyi epoch sayısı kadar yeniden eğitim) değerlendirilmesi.",
+        'Nihai eğitim protokolü kararının onaylanması: önerideki "eğitim + validation ile yeniden eğitim" yerine '
+        "erken durdurmalı eğitimin ana sonuç olarak kullanılması (Bölüm 5, ablasyon A6).",
     ]
 )
-h("10. Sonraki adımlar" + (" (İP-5)" if WP4_DONE else " (İP-4 / İP-5)"), size=12.5, before=12)
+h("10. Sonraki adımlar" + (" (İP-5)" if WP4_CLOSED else " (İP-4 / İP-5)"), size=12.5, before=12)
 bullets(
     ([] if WP4_DONE else ["HPO'nun ve 84 nihai eğitimin tamamlanması."])
+    + ([] if WP4_CLOSED else [f"İP-4: {x[0].lower() + x[1:]}" for x in WP4_REMAINING])
     + [
         "Test motoru bazlı eşleştirilmiş Wilcoxon testleri, Friedman testi, kritik fark diyagramları ve Holm "
         "düzeltmesi; etki büyüklükleri ve güven aralıkları.",
