@@ -1,0 +1,20 @@
+{
+ "study": "transformer_FD004",
+ "best_trial": 37,
+ "best_val_rmse": 14.059470977988783,
+ "params": {
+  "lr": 0.0024529740749695333,
+  "batch_size": 256,
+  "dropout": 0.03908024318491244,
+  "weight_decay": 7.430626166662307e-06,
+  "d_model": 32,
+  "n_heads": 2,
+  "num_layers": 3,
+  "dim_feedforward": 128
+ },
+ "best_epoch": 4,
+ "params_count": 39681,
+ "n_trials": 50,
+ "n_complete": 42,
+ "n_pruned": 8
+}

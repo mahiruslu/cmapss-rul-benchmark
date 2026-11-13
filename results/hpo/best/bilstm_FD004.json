@@ -1,0 +1,18 @@
+{
+ "study": "bilstm_FD004",
+ "best_trial": 10,
+ "best_val_rmse": 14.302376447544502,
+ "params": {
+  "lr": 0.0010898531829159374,
+  "batch_size": 64,
+  "dropout": 0.1710705310157542,
+  "weight_decay": 0.0008664608058075622,
+  "hidden_size": 128,
+  "num_layers": 2
+ },
+ "best_epoch": 7,
+ "params_count": 550977,
+ "n_trials": 50,
+ "n_complete": 43,
+ "n_pruned": 7
+}

@@ -1,0 +1,19 @@
+{
+ "study": "tcn_FD004",
+ "best_trial": 48,
+ "best_val_rmse": 14.7178287430299,
+ "params": {
+  "lr": 0.0004888009608765146,
+  "batch_size": 128,
+  "dropout": 0.010541098936841103,
+  "weight_decay": 3.379694329549864e-06,
+  "channels": 32,
+  "n_levels": 5,
+  "kernel_size": 3
+ },
+ "best_epoch": 29,
+ "params_count": 30881,
+ "n_trials": 50,
+ "n_complete": 30,
+ "n_pruned": 20
+}
